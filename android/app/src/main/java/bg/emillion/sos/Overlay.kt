@@ -72,7 +72,8 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
         val lp = WindowManager.LayoutParams(size, size, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             x = px(12)
-            y = px(320)
+            // под картата на чужда тревога, но на екрана и при малък телефон
+            y = minOf(px(430), ctx.resources.displayMetrics.heightPixels - px(150)).coerceAtLeast(px(60))
         }
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         var dragging = false
@@ -83,7 +84,7 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
         v.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragging = false; fired = false
+                    downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragging = false; fired = false; touching = true
                     showBubble(lp, if (alarmOn) tr("Спира след 2", "Stops in 2") else "2")
                     v.postDelayed(tick1, 1000); v.postDelayed(fire, 2000)
                 }
@@ -100,6 +101,7 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touching = false
                     v.removeCallbacks(tick1); v.removeCallbacks(fire)
                     hideBubble()
                     restoreLabel(v)
@@ -109,6 +111,15 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
             true
         }
         try { wm.addView(v, lp); button = v } catch (_: Exception) {}
+    }
+
+    private var touching = false
+
+    /** Моят SOS остава над чуждата карта — и аз мога да се окажа в беда, докато я гледам. */
+    private fun raiseButton() {
+        val v = button ?: return
+        if (touching) return
+        try { val lp = v.layoutParams; wm.removeViewImmediate(v); wm.addView(v, lp) } catch (_: Exception) { button = null; showButton() }
     }
 
     // ---------- балонче с брояча над бутона ----------
@@ -205,9 +216,10 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
             // колата на светла плочка — черна кола иначе се губи в тъмната карта
             if (picture != null) addView(ImageView(ctx).apply {
                 setImageBitmap(picture)
-                setPadding(px(10), px(4), px(10), px(2))
+                adjustViewBounds = true
+                setPadding(px(10), px(3), px(10), px(1))
                 background = GradientDrawable().apply { setColor(0xFFDCE3EA.toInt()); cornerRadius = px(10).toFloat() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(76)).apply { topMargin = px(6); bottomMargin = px(2) })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(60)).apply { topMargin = px(6); bottomMargin = px(2) })
             addView(i)
         }
         rows.forEachIndexed { ri, row ->
@@ -220,6 +232,7 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP; y = px(36); horizontalMargin = 0.03f }
         try { wm.addView(box, lp); card = box; cardTitle = t; cardInfo = i; cardSig = sig } catch (_: Exception) {}
+        raiseButton()
     }
 
     fun hideCard() {
