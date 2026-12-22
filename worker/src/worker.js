@@ -4,8 +4,8 @@
 // точната точка или само района (~300 м), и може да прикачи гласово съобщение до 20 сек.
 
 const RADIUS_KM = 7;
-const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
-const REACH_MS = 60 * 60 * 1000;          // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
+const STALE_MS = 12 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
+const REACH_MS = 6 * 3600 * 1000;         // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
 const SNOW_KM = 3;                        // „Замерят коли" (ледени топки и др.) се показва на тези в 3 км
 const SNOW_TTL_MS = 2 * 3600 * 1000;      // изтича след 2 ч; „Още замерят" го удължава
 const SNOW_COOLDOWN_MS = 60 * 1000;
@@ -27,9 +27,9 @@ const APK_URL = 'https://github.com/emillion-lab/mvr-worker/releases/download/so
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === '/health') return json({ ok: true, v: 5 });
+    if (url.pathname === '/health') return json({ ok: true, v: 6 });
     if (url.pathname === '/' && req.method === 'GET') return Response.redirect(SITE, 302);
-    if (url.pathname === '/SOS.apk') return apk(pageLang(req, url));
+    if (url.pathname === '/SOS.apk') return apk(pageLang(url));
     return env.HUB.get(env.HUB.idFromName('sofia')).fetch(req);
   },
 };
@@ -39,6 +39,8 @@ export class Hub {
     this.state = state;
     this.env = env;
     this.db = state.storage;
+    // „ping" → „pong" без да се буди обектът: телефонът така разбира, че връзката е мъртва
+    if (state.setWebSocketAutoResponse) state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   // Собствен админ ключ на SOS (Worker secret SOS_ADMIN_TOKEN), отделен от fish.taxi.
@@ -148,11 +150,22 @@ export class Hub {
     if (!d || d.blocked) return json({ error: 'невалидна сесия' }, 401);
     d.last = Date.now();
     await this.db.put('dev:' + device, d);
+    // телефонът се свързва наново → старата му връзка е мъртва; иначе един човек се брои за двама
+    for (const w of this.state.getWebSockets()) {
+      const o = w.deserializeAttachment() || {};
+      if (o.dev === device && o.v >= 3) try { w.close(4000, 'replaced'); } catch {}
+    }
     const pair = new WebSocketPair();
     const ws = pair[1];
     this.state.acceptWebSocket(ws);
     ws.serializeAttachment({ sess: token, dev: device, n: d.n, lat: null, lon: null, ts: 0, known: [], snow: [], v: Number(url.searchParams.get('v')) || 1, receive: true, lang: lng(url.searchParams.get('lang')) });
-    ws.send(JSON.stringify({ t: 'hello', n: d.n }));
+    // какво още е живо: телефон, изпуснал „край" докато е бил без връзка, си чисти картите
+    const alarms = await this.activeAlarms();
+    const mine = alarms.find((x) => x.dev === device);
+    ws.send(JSON.stringify({
+      t: 'hello', n: d.n, mine: mine ? mine.id : '', kind: mine ? mine.kind || 'help' : '', exact: !!(mine && mine.exact), helpers: mine ? mine.acks.length : 0,
+      alarms: alarms.map((x) => x.id), spots: (await this.snowPoints()).map((x) => x.id),
+    }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -165,6 +178,7 @@ export class Hub {
 
     if (m.t === 'prefs') {
       a.receive = m.receive !== false;
+      if (m.lang) a.lang = lng(m.lang);
       ws.serializeAttachment(a);
       return;
     }
@@ -203,7 +217,7 @@ export class Hub {
       if (!existing && now - last < SOS_COOLDOWN_MS)
       {
         const mins = Math.ceil((SOS_COOLDOWN_MS - (now - last)) / 60000);
-        return send(ws, { t: 'error', msg: T(a.lang, 'Нова тревога може след ' + mins + ' мин', 'A new alarm is possible in ' + mins + ' min') });
+        return send(ws, { t: 'error', msg: T(a.lang, 'Нова тревога може след ' + mins + ' мин. При опасност звънни на 112.', 'A new alarm is possible in ' + mins + ' min. In danger call 112.') });
       }
       a.lat = +m.lat; a.lon = +m.lon; a.ts = now;
       ws.serializeAttachment(a);
@@ -215,6 +229,7 @@ export class Hub {
       if (m.kind === 'attack') al.kind = 'attack';
       const car = cleanCar(m.car);
       if (car) al.car = car;
+      if (/^\+?[0-9]{6,15}$/.test(m.phone || '')) al.phone = m.phone;
       await this.db.put('alarm:' + a.dev, al);
       if (!existing) {
         await this.db.put('cool:' + a.dev, now);
@@ -223,6 +238,15 @@ export class Hub {
       }
       const reached = this.broadcast(al);
       return send(ws, { t: 'sent', id: al.id, reached, exact: al.exact, kind: al.kind || 'help' });
+    }
+
+    // Телефонът не се праща с тревогата, а само на този, който натисне „Обади се" — и подателят вижда кой е.
+    if (m.t === 'getphone' && m.id) {
+      const al = await this.byId(m.id);
+      if (!al || !al.phone || al.dev === a.dev || !a.known.includes(al.id))
+        return send(ws, { t: 'error', msg: T(a.lang, 'Телефонът вече не е наличен', 'The phone number is no longer available') });
+      this.toDevice(al.dev, { t: 'phoneTaken', n: a.n });
+      return send(ws, { t: 'phone', id: al.id, phone: al.phone });
     }
 
     // „Нападнаха ме", натиснато след като тревогата вече е тръгнала
@@ -250,14 +274,14 @@ export class Hub {
       if (near && near.dev !== a.dev && !s.yes.includes(a.n)) s.yes.push(a.n);
       s.gone = []; s.upd = now;
       await this.db.put('snow:' + s.id, s);
-      let reached = 0;
+      const reached = new Set();
       for (const w of this.state.getWebSockets()) {
         const at = w.deserializeAttachment();
         if (!at || at.dev === a.dev || at.dev === s.dev || !(at.v >= 2) || !at.receive || !valid(at.lat, at.lon) || now - at.ts > REACH_MS || km(at, s) > SNOW_KM) continue;
         this.sendSnow(w, s);
-        if (now - at.ts <= STALE_MS) reached++;
+        if (now - at.ts <= STALE_MS) reached.add(at.dev);
       }
-      return send(ws, { t: 'snowSaved', id: s.id, reached, merged: !!near });
+      return send(ws, { t: 'snowSaved', id: s.id, reached: reached.size, merged: !!near });
     }
 
     if (m.t === 'snowVote' && m.id && (a.snow || []).includes(m.id)) {
@@ -410,16 +434,16 @@ export class Hub {
 
   // праща тревогата на всички на линия в радиуса; връща колко са
   broadcast(al) {
-    let n = 0;
+    const seen = new Set();
     const now = Date.now();
     for (const w of this.state.getWebSockets()) {
       const a = w.deserializeAttachment();
       if (!a || a.dev === al.dev || !a.receive || !valid(a.lat, a.lon) || now - a.ts > REACH_MS) continue;
       if (km(a, al) > RADIUS_KM) continue;
       this.sendAlert(w, al);
-      if (now - a.ts <= STALE_MS) n++; // само сигурните — да не се дава фалшива надежда
+      if (now - a.ts <= STALE_MS) seen.add(a.dev); // само сигурните — да не се дава фалшива надежда
     }
-    return n;
+    return seen.size;
   }
 
   sendAlert(w, al) {
@@ -429,6 +453,7 @@ export class Hub {
       t: 'alert', id: al.id, n: al.n, lat: p.lat, lon: p.lon, exact: !!al.exact, ts: al.ts,
       km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio, kind: al.kind || 'help',
       ...(al.car ? { car: al.car } : {}),
+      ...(al.phone ? { phone: true } : {}),
     });
     if (!a.known.includes(al.id)) {
       a.known = [...a.known, al.id].slice(-20);
@@ -471,13 +496,8 @@ function pubKey(al) { const p = pub(al); return p.lat + ',' + p.lon + ',' + !!al
 // Приложението праща lang ('bg' или 'en') при /register и в адреса на /ws. Без него — български.
 function lng(x) { return x === 'en' ? 'en' : 'bg'; }
 function T(lang, bg, en) { return lang === 'en' ? en : bg; }
-// Страницата: ?lang= печели, иначе езикът на браузъра; не-български браузър получава английски.
-function pageLang(req, url) {
-  const q = url.searchParams.get('lang');
-  if (q === 'bg' || q === 'en') return q;
-  const al = (req.headers.get('accept-language') || '').toLowerCase();
-  return !al || al.startsWith('bg') ? 'bg' : 'en';
-}
+// Български, освен ако изрично е поискан английски.
+function pageLang(url) { return lng(url.searchParams.get('lang')); }
 
 // Колата е само код от списъка в приложението, година и цвят — никакъв свободен текст към чужди екрани.
 function cleanCar(c) {

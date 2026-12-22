@@ -130,19 +130,32 @@ check(F.last('alert').kind === 'help', 'обикновена тревога е k
 await msg(E, { t: 'kind', kind: 'attack' });
 check(F.last('alert').kind === 'attack' && E.last('kindSet'), '„Нападнаха ме" се добавя към пусната тревога');
 await msg(E, { t: 'cancel' });
-await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
+await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', phone: '+359888123456', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
 assert.deepEqual(E.last('alert').car, { id: 'kia-ceed', year: 2019, color: 'taxi' }); check(true, 'колата тръгва с тревогата, без излишни полета');
+const fa = E.last('alert');
+check(fa.phone === true && !JSON.stringify(E.inbox).includes('359888'), 'тревогата казва само, че има телефон, но не го праща');
+await msg(B, { t: 'getphone', id: fa.id });
+check(!B.last('phone'), 'който не е получил тревогата, не може да вземе телефона');
+await msg(E, { t: 'getphone', id: fa.id });
+check(E.last('phone').phone === '+359888123456' && F.last('phoneTaken').n === E.n, '„Обади се" дава телефона и подателят вижда кой го е взел');
 check(E.last('alert').kind === 'attack' && F.last('sent').kind === 'attack', '„Нападнаха ме" направо');
 await msg(F, { t: 'cancel' });
 
-check(!JSON.stringify([...hub.db.m]).includes('kia-ceed'), 'колата се трие с тревогата и не влиза в дневника');
+check(!JSON.stringify([...hub.db.m]).includes('kia-ceed') && !JSON.stringify([...hub.db.m]).includes('359888'), 'колата и телефонът се трият с тревогата и не влизат в дневника');
 // спящ телефон: последна позиция преди 30 мин
 G.att.ts = Date.now() - 30 * 60000; const g0 = G.inbox.length;
 await hub.db.delete('cool:abcd0001');
-await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
-check(!F.last('alert').car, 'свободен текст вместо кола се отказва');
+await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, phone: 'tel:<b>', car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
+check(!F.last('alert').car && !F.last('alert').phone, 'свободен текст вместо кола или телефон се отказва');
 check(G.inbox.length > g0 && E.last('sent').reached === 2, 'спящ телефон получава, но не се брои в „стигна до"');
 await msg(E, { t: 'cancel' });
+
+// мъртва и нова връзка на един телефон са един човек
+sockets.push(new WS({ ...F.att }));
+await hub.db.delete('cool:abcd0001');
+await msg(E, { t: 'sos', lat: 43.2, lon: 27.9 });
+check(E.last('sent').reached === 2, 'две връзки на един телефон се броят веднъж');
+await msg(E, { t: 'cancel' }); sockets.pop();
 
 // снежни точки
 await msg(E, { t: 'snow', lat: 43.2, lon: 27.9 });

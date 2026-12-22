@@ -17,37 +17,50 @@ body{margin:0;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 header{background:#E5121F;color:#fff;padding:14px 0 36px}
 .lang{display:block;margin-left:auto;background:none;border:0;color:#fff;font:inherit;font-size:15px;padding:12px 0;text-decoration:underline;cursor:pointer}
 .mark{display:block;width:min(78vw,340px);margin:10px 0 22px -4px}
-h1{font-size:clamp(30px,8.4vw,44px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h1{font-size:clamp(27px,7.6vw,40px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px;font-weight:800;text-wrap:balance}
 header p{margin:0 0 24px;font-size:18px}
 .dl{display:block;text-align:center;background:#FFD400;color:#16181b;text-decoration:none;font-weight:800;font-size:20px;padding:17px;border-radius:14px}
 .dl:active{background:#e6bf00}
 .small{font-size:14px;margin:12px 0 0!important}
 h2{font-size:22px;margin:36px 0 8px;letter-spacing:-.01em}
-dl{margin:0}dt{font-weight:750;margin-top:18px}dd{margin:2px 0 0;color:#454b52}
+dl{margin:0}ol{margin:0;padding-left:24px;color:#454b52}li{margin:8px 0}li::marker{font-weight:800;color:#E5121F}dt{font-weight:750;margin-top:18px}dd{margin:2px 0 0;color:#454b52}
 .call{margin:36px 0;padding:18px;border:2px solid #E5121F;border-radius:14px}
 .call a{color:#C40D19;font-weight:800;font-size:20px}
 a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3px}
 [lang=en] .bg,[lang=bg] .en{display:none}
-@media (prefers-color-scheme:dark){body{background:#121315;color:#eef0f2}dd{color:#b4bac1}.call a{color:#ff6b74}}
+@media (prefers-color-scheme:dark){body{background:#121315;color:#eef0f2}dd,ol{color:#b4bac1}.call a{color:#ff6b74}}
 </style>
 </head>
 <body>
 <header><div class="in">
 <button class="lang" id="l"><span class="bg">English</span><span class="en">Български</span></button>
 <svg class="mark" viewBox="22 40 64 28" role="img" aria-label="SOS"><g transform="translate(54 54) scale(0.9) translate(-54 -54)"><path d="M33.90,47.30A5.3,5.3 0 0 0 28.60,42.00A5.3,5.3 0 0 0 23.30,47.30V48.70A5.3,5.3 0 0 0 28.60,54.00A5.3,5.3 0 0 1 33.90,59.30V60.70A5.3,5.3 0 0 1 28.60,66.00A5.3,5.3 0 0 1 23.30,60.70" fill="none" stroke="#fff" stroke-width="6.6" stroke-linecap="butt"/><path d="M84.70,47.30A5.3,5.3 0 0 0 79.40,42.00A5.3,5.3 0 0 0 74.10,47.30V48.70A5.3,5.3 0 0 0 79.40,54.00A5.3,5.3 0 0 1 84.70,59.30V60.70A5.3,5.3 0 0 1 79.40,66.00A5.3,5.3 0 0 1 74.10,60.70" fill="none" stroke="#fff" stroke-width="6.6" stroke-linecap="butt"/><circle cx="54" cy="54" r="14.6" fill="#FFD400"/></g></svg>
-<h1><span class="bg">Едно докосване. Хората наоколо знаят.</span><span class="en">One tap. People nearby know.</span></h1>
-<p><span class="bg">Паник бутон за телефона. Без регистрация, без име и без номер.</span><span class="en">A panic button for your phone. No sign-up, no name, no number.</span></p>
+<h1><span class="bg">Едно докосване.<br>Хората наоколо знаят.</span><span class="en">One tap.<br>People nearby know.</span></h1>
+<p><span class="bg">Паник бутон за телефона. Без регистрация.</span><span class="en">A panic button for your phone. No sign-up.</span></p>
 <a class="dl" href="SOS.apk"><span class="bg">Свали за Android</span><span class="en">Download for Android</span></a>
-<p class="small"><span class="bg">Телефонът ще поиска да разрешиш инсталиране от браузъра.</span><span class="en">Your phone will ask you to allow installing from the browser.</span></p>
 </div></header>
 <main class="in">
+<h2><span class="bg">Как се включва</span><span class="en">How to turn it on</span></h2>
+<ol class="bg">
+<li>Отвори сваления файл и разреши инсталиране от браузъра.</li>
+<li>Отвори SOS и разреши локация, микрофон и известия.</li>
+<li>Разреши „Бутон над приложенията“. Ако телефонът откаже (Android 15 и по-нов): Настройки → Приложения → SOS → ⋮ → „Разрешаване на ограничените настройки“, после опитай пак.</li>
+<li>Разреши „Без спиране от батерията“ и натисни „Включи“.</li>
+</ol>
+<ol class="en">
+<li>Open the downloaded file and allow installing from the browser.</li>
+<li>Open SOS and allow location, microphone and notifications.</li>
+<li>Allow “Button over other apps”. If the phone refuses (Android 15 and later): Settings → Apps → SOS → ⋮ → “Allow restricted settings”, then try again.</li>
+<li>Allow “Not stopped by battery saver” and press “Turn on”.</li>
+</ol>
 <h2><span class="bg">Какво прави бутонът</span><span class="en">What the button does</span></h2>
 <dl class="bg">
 <dt>Нападнаха ме</dt><dd>Тревогата тръгва веднага до хората с приложението в радиус 7 км. Записва глас до 20 секунди.</dd>
 <dt>Замерят коли</dt><dd>Предупреждава хората до 3 км да заобиколят мястото. Не се вижда кой го е пуснал.</dd>
 <dt>Не избра нищо?</dt><dd>SOS тръгва сам след 5 секунди. Със задържане 2 секунди тръгва веднага.</dd>
 <dt>Къде си</dt><dd>По подразбиране виждат само района, около 300 метра. Точното място показваш ти.</dd>
-<dt>Твоята кола</dt><dd>По желание избираш марка, модел и година и приложението рисува колата ти, за да те познаят. Номер не се праща.</dd>
+<dt>Твоята кола</dt><dd>По желание избираш марка, модел и година и приложението рисува колата ти, за да те познаят. Регистрационен номер не се праща.</dd>
+<dt>Твоят телефон</dt><dd>По желание добавяш номер, за да могат да ти се обадят направо. Дава се само на този, който натисне „Обади му се“, и се трие с тревогата.</dd>
 </dl>
 <dl class="en">
 <dt>I was attacked</dt><dd>The alarm goes at once to people with the app within 7 km. It records up to 20 seconds of voice.</dd>
@@ -55,6 +68,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3p
 <dt>Chose nothing?</dt><dd>SOS goes out by itself after 5 seconds. Hold for 2 seconds to send it at once.</dd>
 <dt>Where you are</dt><dd>By default others see only the area, about 300 metres. You decide when to show the exact spot.</dd>
 <dt>Your car</dt><dd>If you like, choose make, model and year and the app draws your car so people can spot you. No plate number is sent.</dd>
+<dt>Your phone</dt><dd>If you like, add a number so people can call you directly. Only someone who presses “Call them” gets it, and it is deleted with the alarm.</dd>
 </dl>
 <div class="call"><a href="tel:112"><span class="bg">При опасност звънни на 112</span><span class="en">In danger, call 112</span></a><br>
 <span class="bg">SOS не е спешна служба и не гарантира, че някой ще дойде.</span><span class="en">SOS is not an emergency service and does not guarantee that anyone will come.</span></div>
@@ -62,8 +76,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3p
 <script>
 var h=document.documentElement;
 function set(x){h.lang=x;document.title=x==='en'?'SOS — help nearby':'SOS — помощ наоколо'}
-set((navigator.language||'bg').toLowerCase().indexOf('bg')===0?'bg':'en');
-document.getElementById('l').onclick=function(){set(h.lang==='bg'?'en':'bg')};
+var x='bg';
+try{x=localStorage.getItem('sosLang')||x}catch(e){}
+if(/[?&]lang=en/.test(location.search))x='en';
+set(x==='en'?'en':'bg');
+document.getElementById('l').onclick=function(){set(h.lang==='bg'?'en':'bg');try{localStorage.setItem('sosLang',h.lang)}catch(e){}};
 </script>
 </body>
 </html>
