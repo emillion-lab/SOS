@@ -3,6 +3,7 @@ package bg.emillion.sos
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,6 +15,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -183,9 +185,9 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
      * Показва или обновява картата горе. rows = редове бутони. Ако наборът бутони е същият,
      * се сменя само текстът — без премигване.
      */
-    fun showCard(title: String, info: String, rows: List<List<Btn>>, bg: Int = 0xF0B71C1C.toInt()) {
+    fun showCard(title: String, info: String, rows: List<List<Btn>>, bg: Int = 0xF0B71C1C.toInt(), picture: Bitmap? = null) {
         if (!allowed()) return
-        val sig = rows.joinToString("|") { r -> r.joinToString(",") { it.label } } + bg
+        val sig = rows.joinToString("|") { r -> r.joinToString(",") { it.label } } + bg + (picture?.hashCode() ?: 0)
         current = rows
         if (card != null && sig == cardSig) {
             cardTitle?.text = title; cardInfo?.text = info
@@ -199,7 +201,14 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private 
             orientation = LinearLayout.VERTICAL
             setPadding(px(14), px(10), px(10), px(10))
             background = GradientDrawable().apply { setColor(bg); cornerRadius = px(14).toFloat() }
-            addView(t); addView(i)
+            addView(t)
+            // колата на светла плочка — черна кола иначе се губи в тъмната карта
+            if (picture != null) addView(ImageView(ctx).apply {
+                setImageBitmap(picture)
+                setPadding(px(10), px(4), px(10), px(2))
+                background = GradientDrawable().apply { setColor(0xFFDCE3EA.toInt()); cornerRadius = px(10).toFloat() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(76)).apply { topMargin = px(6); bottomMargin = px(2) })
+            addView(i)
         }
         rows.forEachIndexed { ri, row ->
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(3), 0, px(3)) }

@@ -130,21 +130,24 @@ check(F.last('alert').kind === 'help', 'обикновена тревога е k
 await msg(E, { t: 'kind', kind: 'attack' });
 check(F.last('alert').kind === 'attack' && E.last('kindSet'), '„Нападнаха ме" се добавя към пусната тревога');
 await msg(E, { t: 'cancel' });
-await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack' });
+await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
+assert.deepEqual(E.last('alert').car, { id: 'kia-ceed', year: 2019, color: 'taxi' }); check(true, 'колата тръгва с тревогата, без излишни полета');
 check(E.last('alert').kind === 'attack' && F.last('sent').kind === 'attack', '„Нападнаха ме" направо');
 await msg(F, { t: 'cancel' });
 
+check(!JSON.stringify([...hub.db.m]).includes('kia-ceed'), 'колата се трие с тревогата и не влиза в дневника');
 // спящ телефон: последна позиция преди 30 мин
 G.att.ts = Date.now() - 30 * 60000; const g0 = G.inbox.length;
 await hub.db.delete('cool:abcd0001');
-await msg(E, { t: 'sos', lat: 43.2, lon: 27.9 });
+await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
+check(!F.last('alert').car, 'свободен текст вместо кола се отказва');
 check(G.inbox.length > g0 && E.last('sent').reached === 2, 'спящ телефон получава, но не се брои в „стигна до"');
 await msg(E, { t: 'cancel' });
 
 // снежни точки
 await msg(E, { t: 'snow', lat: 43.2, lon: 27.9 });
 const sn = F.last('snow');
-check(E.last('snowSaved') && sn && !('n' in sn), 'снежна точка стига до F, без номер на подателя');
+check(E.last('snowSaved') && sn && !('n' in sn), '„замерят коли" стига до F, без номер на подателя');
 check(!OLD.last('snow') && !B.last('snow'), 'стара версия и далечен телефон не я получават');
 await msg(E, { t: 'snow', lat: 43.21, lon: 27.9 });
 check(/минута/.test(E.last('error').msg), 'втора точка веднага → изчакай');
@@ -157,9 +160,9 @@ await msg(F, { t: 'snowVote', id: sn.id, there: false });
 await msg(F, { t: 'snowVote', id: sn.id, there: false });
 check(!F.last('snowGone'), 'един човек не може сам да я махне');
 await msg(LATE, { t: 'snowVote', id: sn.id, there: false });
-check(F.last('snowGone') && !(await hub.snowPoints()).length, 'двама „Чисто е" я махат');
+check(F.last('snowGone') && !(await hub.snowPoints()).length, 'двама „Вече няма" го махат');
 await hub.db.put('snow:old', { id: 'old', dev: 'x', lat: 43.2, lon: 27.9, ts: 0, upd: Date.now() - 4 * 3600e3, yes: [], gone: [] });
-check(!(await hub.snowPoints()).length, 'след 3 часа изтича');
+check(!(await hub.snowPoints()).length, 'след 2 часа изтича');
 
 // таван на нови устройства от едно IP
 let last;

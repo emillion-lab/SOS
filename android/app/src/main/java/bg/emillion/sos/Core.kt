@@ -36,6 +36,13 @@ object Prefs {
     fun call112(c: Context) = sp(c).getBoolean("call112", false)
     fun setCall112(c: Context, v: Boolean) = sp(c).edit().putBoolean("call112", v).apply()
 
+    /** Моята кола — по желание, стои само в телефона и тръгва само с моя тревога. */
+    fun car(c: Context): Car? = CarArt.parse(sp(c).getString("carId", null), sp(c).getInt("carYear", 0), sp(c).getString("carColor", null))
+    fun setCar(c: Context, car: Car?) = sp(c).edit().apply {
+        if (car == null) { remove("carId"); remove("carYear"); remove("carColor") }
+        else { putString("carId", CarArt.idOf(car.model)); putInt("carYear", car.year); putString("carColor", car.color.id) }
+    }.apply()
+
     /** Получавай тревоги от други. */
     fun receive(c: Context) = sp(c).getBoolean("receive", true)
     fun setReceive(c: Context, v: Boolean) = sp(c).edit().putBoolean("receive", v).apply()

@@ -15,7 +15,8 @@
 
     <application
         android:label="SOS"
-        android:icon="@android:drawable/ic_dialog_alert"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
 
         <activity

@@ -2,6 +2,7 @@ package bg.emillion.sos
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -14,10 +15,12 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Calendar
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
@@ -67,7 +70,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         val n = Prefs.n(this)
         text(if (n > 0) tr("SOS · Помощ $n", "SOS · Help $n") else tr("SOS — помощ наоколо", "SOS — help nearby"), 26f, bold = true, color = RED)
-        text(tr("Докосни червения бутон веднъж → избираш „Нападнаха ме“ или „Снежна точка“. Ако не избереш нищо, SOS тръгва сам след 5 сек.\n\nЗадържане 2 сек → SOS веднага.\n\nSOS стига до хората наоколо (7 км) и записва глас до 20 сек. Снежната точка показва точното място на пътя на хората до 3 км, без номера ти.", "Tap the red button once → choose “I was attacked” or “Snow point”. If you choose nothing, SOS goes out by itself after 5 sec.\n\nHold 2 sec → SOS at once.\n\nSOS reaches people nearby (7 km) and records up to 20 sec of voice. A snow point shows the exact spot on the road to people within 3 km, without your number."), 15f)
+        text(tr("Докосни червения бутон веднъж → избираш „Нападнаха ме“ или „Замерят коли“. Ако не избереш нищо, SOS тръгва сам след 5 сек.\n\nЗадържане 2 сек → SOS веднага.\n\nSOS стига до хората наоколо (7 км) и записва глас до 20 сек. „Замерят коли“ предупреждава хората до 3 км за мястото, без номера и колата ти.", "Tap the red button once → choose “I was attacked” or “Cars pelted”. If you choose nothing, SOS goes out by itself after 5 sec.\n\nHold 2 sec → SOS at once.\n\nSOS reaches people nearby (7 km) and records up to 20 sec of voice. “Cars pelted” warns people within 3 km about the spot, without your number or car."), 15f)
         space()
 
         // ---------- настройки на тревогата ----------
@@ -81,6 +84,21 @@ class MainActivity : Activity() {
             Prefs.setReceive(this, it)
             if (SosService.running) startForegroundService(Intent(this, SosService::class.java))
         }
+        space()
+
+        // ---------- моята кола ----------
+        text(tr("Моята кола (по желание)", "My car (optional)"), 18f, bold = true)
+        val car = Prefs.car(this)
+        if (car != null) {
+            root.addView(ImageView(this).apply {
+                setImageBitmap(carBitmap(car, dp(260)))
+                contentDescription = car.label(Lang.bg)
+            })
+            text(car.label(Lang.bg), 16f, bold = true)
+        }
+        text(tr("Помага да те познаят отдалеч. Виждат я само тези, до които стига твоята тревога, и се трие с нея. Не се праща номер на кола.", "Helps people spot you. Only those who get your alarm see it, and it is deleted with the alarm. No plate number is sent."), 13f, color = Color.GRAY)
+        button(if (car == null) tr("Избери кола", "Choose a car") else tr("Смени колата", "Change the car")) { pickCar() }
+        if (car != null) button(tr("Махни колата", "Remove the car"), secondary = true) { Prefs.setCar(this, null); render() }
         space()
 
         // ---------- разрешения ----------
@@ -128,7 +146,29 @@ class MainActivity : Activity() {
             startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
         }
         space()
-        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин), снежните точки — 3 часа след последното потвърждение. При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min), snow points 3 hours after the last confirmation. In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
+        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин), местата със замеряне — 2 часа след последното потвърждение. При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min), pelting spots 2 hours after the last confirmation. In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
+    }
+
+    // ---------- избор на кола: марка → модел → година → цвят ----------
+    private fun pickCar() {
+        val other = tr("Друга марка…", "Another make…")
+        choose(tr("Марка", "Make"), CarArt.brands + other) { b ->
+            val list = CarArt.brands.getOrNull(b)?.let { CarArt.of(it) } ?: CarArt.others
+            val names = list.map { if (b < CarArt.brands.size) it.name else if (Lang.bg) it.body.bg else it.body.en }
+            choose(tr("Модел", "Model"), names) { m ->
+                val years = (Calendar.getInstance().get(Calendar.YEAR) downTo 1990).toList()
+                choose(tr("Година", "Year"), years.map { it.toString() }) { y ->
+                    choose(tr("Цвят", "Colour"), CarArt.colors.map { if (Lang.bg) it.bg else it.en }) { c ->
+                        Prefs.setCar(this, Car(list[m], years[y], CarArt.colors[c]))
+                        render()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun choose(title: String, items: List<String>, done: (Int) -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> done(i) }.show()
     }
 
     // ---------- малки помощници за UI ----------

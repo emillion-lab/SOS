@@ -6,10 +6,10 @@
 const RADIUS_KM = 7;
 const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
 const REACH_MS = 60 * 60 * 1000;          // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
-const SNOW_KM = 3;                        // снежна точка се показва на тези в 3 км
-const SNOW_TTL_MS = 3 * 3600 * 1000;      // изтича след 3 ч; „Още е там" я удължава
+const SNOW_KM = 3;                        // „Замерят коли" (ледени топки и др.) се показва на тези в 3 км
+const SNOW_TTL_MS = 2 * 3600 * 1000;      // изтича след 2 ч; „Още замерят" го удължава
 const SNOW_COOLDOWN_MS = 60 * 1000;
-const SNOW_GONE_VOTES = 2;                // толкова различни „Чисто е" я махат
+const SNOW_GONE_VOTES = 2;                // толкова различни „Вече няма" го махат
 const SNOW_MERGE_KM = 0.1;                // втора точка на под 100 м потвърждава първата
 const ALARM_TTL_MS = 30 * 60 * 1000;      // тревога изтича сама след 30 мин
 const SOS_COOLDOWN_MS = 3 * 60 * 1000;    // нова тревога най-много веднъж на 3 мин — злото може да се върне
@@ -21,13 +21,14 @@ const AUDIO_MAX_B64 = 400000;             // ~300 KB звук; 20 сек AAC е 
 const AUDIO_CHUNK = 100000;
 const CELL_DEG = 0.0027;                  // ~300 м клетка за „само района"
 // Подписаното APK се строи в mvr-worker (там е ключът за Cloudflare, от който се чете ключът за подписване).
+const SITE = 'https://fish.taxi/sos/';   // публичната страница; този адрес е само за връзка на приложението
 const APK_URL = 'https://github.com/emillion-lab/mvr-worker/releases/download/sos-apk-latest/SOS.apk';
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === '/health') return json({ ok: true, v: 4 });
-    if (url.pathname === '/' && req.method === 'GET') return html(home(pageLang(req, url)));
+    if (url.pathname === '/health') return json({ ok: true, v: 5 });
+    if (url.pathname === '/' && req.method === 'GET') return Response.redirect(SITE, 302);
     if (url.pathname === '/SOS.apk') return apk(pageLang(req, url));
     return env.HUB.get(env.HUB.idFromName('sofia')).fetch(req);
   },
@@ -212,6 +213,8 @@ export class Hub {
       al.lat = a.lat; al.lon = a.lon; al.upd = now;
       al.exact = !!m.exact;
       if (m.kind === 'attack') al.kind = 'attack';
+      const car = cleanCar(m.car);
+      if (car) al.car = car;
       await this.db.put('alarm:' + a.dev, al);
       if (!existing) {
         await this.db.put('cool:' + a.dev, now);
@@ -232,14 +235,14 @@ export class Hub {
       return send(ws, { t: 'kindSet', kind: al.kind });
     }
 
-    // ---------- снежни точки: място на пътя, не човек в беда ----------
+    // ---------- замерят коли: място на пътя, не човек в беда ----------
     if (m.t === 'snow') {
       if (!valid(m.lat, m.lon)) return send(ws, { t: 'error', msg: T(a.lang, 'Няма GPS позиция — изчакай секунда', 'No GPS position — wait a second') });
       const d = await this.db.get('dev:' + a.dev);
       if (!d || d.blocked) return send(ws, { t: 'error', msg: T(a.lang, 'Устройството е спряно', 'This device is blocked') });
       if (d.mutedUntil > now) return send(ws, { t: 'muted', until: d.mutedUntil });
       if (now - ((await this.db.get('scool:' + a.dev)) || 0) < SNOW_COOLDOWN_MS)
-        return send(ws, { t: 'error', msg: T(a.lang, 'Нова снежна точка може след минута', 'A new snow point is possible in a minute') });
+        return send(ws, { t: 'error', msg: T(a.lang, 'Ново място може след минута', 'A new spot is possible in a minute') });
       await this.db.put('scool:' + a.dev, now);
       const here = { lat: +m.lat, lon: +m.lon };
       const near = (await this.snowPoints()).find((s) => km(s, here) <= SNOW_MERGE_KM);
@@ -425,6 +428,7 @@ export class Hub {
     send(w, {
       t: 'alert', id: al.id, n: al.n, lat: p.lat, lon: p.lon, exact: !!al.exact, ts: al.ts,
       km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio, kind: al.kind || 'help',
+      ...(al.car ? { car: al.car } : {}),
     });
     if (!a.known.includes(al.id)) {
       a.known = [...a.known, al.id].slice(-20);
@@ -475,6 +479,13 @@ function pageLang(req, url) {
   return !al || al.startsWith('bg') ? 'bg' : 'en';
 }
 
+// Колата е само код от списъка в приложението, година и цвят — никакъв свободен текст към чужди екрани.
+function cleanCar(c) {
+  if (!c || !/^[a-z0-9-]{1,30}$/.test(c.id) || !/^[a-z]{1,10}$/.test(c.color)) return null;
+  const year = Number(c.year);
+  return Number.isInteger(year) && year >= 1980 && year <= 2100 ? { id: c.id, year, color: c.color } : null;
+}
+
 // ---------- помощни ----------
 function valid(lat, lon) { return lat !== null && lon !== null && Number.isFinite(+lat) && Number.isFinite(+lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180; }
 function km(a, b) {
@@ -502,42 +513,3 @@ function same(a, b) {
 }
 
 export const _test = { pub, km };
-
-const STYLE = `<style>
-:root{--bg:#fff;--fg:#111;--mut:#666;--red:#d32f2f;--line:#ddd}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#eee;--mut:#999;--line:#333}}
-body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:640px}
-h1{font-size:20px;color:var(--red)}input,button,a.btn{display:block;text-align:center;text-decoration:none;font:inherit;padding:12px;border-radius:8px;border:1px solid var(--line);width:100%;box-sizing:border-box;margin:4px 0;background:var(--bg);color:var(--fg)}
-button,a.btn{background:var(--red);color:#fff;border:0;font-weight:600}button.sec,a.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
-button.mini{display:inline-block;width:auto;padding:6px 10px;margin:0 0 0 8px;font-size:14px}
-.row{padding:8px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}.mut{color:var(--mut);font-size:14px}
-h2{font-size:17px;margin:20px 0 6px}
-</style>`;
-
-const HOME = {
-  bg: {
-    h1: 'SOS — помощ наоколо',
-    p: 'Паник бутон за всеки, без регистрация. Тревогата стига веднага до хората наоколо с приложението, в радиус 7 км. Можеш да оставиш гласово съобщение и да избереш дали да покажеш точното място или само района.',
-    dl: 'Свали приложението (Android)',
-    note: 'При непосредствена опасност звънни на 112. Приложението не е спешна служба и не гарантира, че някой ще дойде.',
-    other: '<a href="/?lang=en">English</a>',
-  },
-  en: {
-    h1: 'SOS — help nearby',
-    p: 'A panic button for everyone, no sign-up. The alarm reaches people nearby who have the app, within 7 km, right away. You can leave a voice message and choose whether to show your exact location or only the area.',
-    dl: 'Download the app (Android)',
-    note: 'In immediate danger call 112. This app is not an emergency service and does not guarantee that anyone will come.',
-    other: '<a href="/?lang=bg">Български</a>',
-  },
-};
-function home(lang) {
-  const h = HOME[lang];
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>SOS</title>${STYLE}</head><body>
-<p class="mut" style="text-align:right;margin:0">${h.other}</p>
-<h1>${h.h1}</h1>
-<p>${h.p}</p>
-<a class="btn" href="/SOS.apk?lang=${lang}">${h.dl}</a>
-<p class="mut">${h.note}</p>
-</body></html>`;
-}
