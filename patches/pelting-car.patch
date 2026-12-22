@@ -1,0 +1,605 @@
+diff --git a/android/.gitignore b/android/.gitignore
+new file mode 100644
+index 0000000..67bcc2f
+--- /dev/null
++++ b/android/.gitignore
+@@ -0,0 +1,2 @@
++.gradle/
++build/
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index e0cb626..2cbc776 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -15,7 +15,8 @@
+ 
+     <application
+         android:label="SOS"
+-        android:icon="@android:drawable/ic_dialog_alert"
++        android:icon="@mipmap/ic_launcher"
++        android:roundIcon="@mipmap/ic_launcher"
+         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+ 
+         <activity
+diff --git a/android/app/src/main/java/bg/emillion/sos/CarBitmap.kt b/android/app/src/main/java/bg/emillion/sos/CarBitmap.kt
+new file mode 100644
+index 0000000..d169de2
+--- /dev/null
++++ b/android/app/src/main/java/bg/emillion/sos/CarBitmap.kt
+@@ -0,0 +1,34 @@
++package bg.emillion.sos
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.Path
++
++/** Рисунката от CarArt като картинка с дадена ширина в пиксели. */
++fun carBitmap(car: Car, width: Int): Bitmap {
++    val k = width / CarArt.W
++    val bmp = Bitmap.createBitmap(width, (CarArt.H * k).toInt(), Bitmap.Config.ARGB_8888)
++    val c = Canvas(bmp)
++    c.scale(k, k)
++    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
++    for (s in CarArt.draw(car)) {
++        val path = toPath(s.d)
++        if (s.fill != 0) { paint.style = Paint.Style.FILL; paint.color = s.fill; c.drawPath(path, paint) }
++        if (s.stroke != 0) { paint.style = Paint.Style.STROKE; paint.color = s.stroke; paint.strokeWidth = s.width; c.drawPath(path, paint) }
++    }
++    return bmp
++}
++
++private fun toPath(d: List<Any>): Path {
++    val p = Path()
++    var i = 0
++    fun n() = d[i++] as Float
++    while (i < d.size) when (d[i++]) {
++        "M" -> p.moveTo(n(), n())
++        "L" -> p.lineTo(n(), n())
++        "C" -> p.cubicTo(n(), n(), n(), n(), n(), n())
++        "Z" -> p.close()
++    }
++    return p
++}
+diff --git a/android/app/src/main/java/bg/emillion/sos/Core.kt b/android/app/src/main/java/bg/emillion/sos/Core.kt
+index aa565ec..8c32624 100644
+--- a/android/app/src/main/java/bg/emillion/sos/Core.kt
++++ b/android/app/src/main/java/bg/emillion/sos/Core.kt
+@@ -36,6 +36,13 @@ object Prefs {
+     fun call112(c: Context) = sp(c).getBoolean("call112", false)
+     fun setCall112(c: Context, v: Boolean) = sp(c).edit().putBoolean("call112", v).apply()
+ 
++    /** Моята кола — по желание, стои само в телефона и тръгва само с моя тревога. */
++    fun car(c: Context): Car? = CarArt.parse(sp(c).getString("carId", null), sp(c).getInt("carYear", 0), sp(c).getString("carColor", null))
++    fun setCar(c: Context, car: Car?) = sp(c).edit().apply {
++        if (car == null) { remove("carId"); remove("carYear"); remove("carColor") }
++        else { putString("carId", CarArt.idOf(car.model)); putInt("carYear", car.year); putString("carColor", car.color.id) }
++    }.apply()
++
+     /** Получавай тревоги от други. */
+     fun receive(c: Context) = sp(c).getBoolean("receive", true)
+     fun setReceive(c: Context, v: Boolean) = sp(c).edit().putBoolean("receive", v).apply()
+diff --git a/android/app/src/main/java/bg/emillion/sos/MainActivity.kt b/android/app/src/main/java/bg/emillion/sos/MainActivity.kt
+index 97bfd44..bdb994b 100644
+--- a/android/app/src/main/java/bg/emillion/sos/MainActivity.kt
++++ b/android/app/src/main/java/bg/emillion/sos/MainActivity.kt
+@@ -2,6 +2,7 @@ package bg.emillion.sos
+ 
+ import android.Manifest
+ import android.app.Activity
++import android.app.AlertDialog
+ import android.content.Intent
+ import android.content.pm.PackageManager
+ import android.graphics.Color
+@@ -14,10 +15,12 @@ import android.provider.Settings
+ import android.view.View
+ import android.widget.Button
+ import android.widget.CheckBox
++import android.widget.ImageView
+ import android.widget.LinearLayout
+ import android.widget.ScrollView
+ import android.widget.TextView
+ import android.widget.Toast
++import java.util.Calendar
+ 
+ class MainActivity : Activity() {
+     private lateinit var root: LinearLayout
+@@ -67,7 +70,7 @@ class MainActivity : Activity() {
+         root.removeAllViews()
+         val n = Prefs.n(this)
+         text(if (n > 0) tr("SOS · Помощ $n", "SOS · Help $n") else tr("SOS — помощ наоколо", "SOS — help nearby"), 26f, bold = true, color = RED)
+-        text(tr("Докосни червения бутон веднъж → избираш „Нападнаха ме“ или „Снежна точка“. Ако не избереш нищо, SOS тръгва сам след 5 сек.\n\nЗадържане 2 сек → SOS веднага.\n\nSOS стига до хората наоколо (7 км) и записва глас до 20 сек. Снежната точка показва точното място на пътя на хората до 3 км, без номера ти.", "Tap the red button once → choose “I was attacked” or “Snow point”. If you choose nothing, SOS goes out by itself after 5 sec.\n\nHold 2 sec → SOS at once.\n\nSOS reaches people nearby (7 km) and records up to 20 sec of voice. A snow point shows the exact spot on the road to people within 3 km, without your number."), 15f)
++        text(tr("Докосни червения бутон веднъж → избираш „Нападнаха ме“ или „Замерят коли“. Ако не избереш нищо, SOS тръгва сам след 5 сек.\n\nЗадържане 2 сек → SOS веднага.\n\nSOS стига до хората наоколо (7 км) и записва глас до 20 сек. „Замерят коли“ предупреждава хората до 3 км за мястото, без номера и колата ти.", "Tap the red button once → choose “I was attacked” or “Cars pelted”. If you choose nothing, SOS goes out by itself after 5 sec.\n\nHold 2 sec → SOS at once.\n\nSOS reaches people nearby (7 km) and records up to 20 sec of voice. “Cars pelted” warns people within 3 km about the spot, without your number or car."), 15f)
+         space()
+ 
+         // ---------- настройки на тревогата ----------
+@@ -83,6 +86,21 @@ class MainActivity : Activity() {
+         }
+         space()
+ 
++        // ---------- моята кола ----------
++        text(tr("Моята кола (по желание)", "My car (optional)"), 18f, bold = true)
++        val car = Prefs.car(this)
++        if (car != null) {
++            root.addView(ImageView(this).apply {
++                setImageBitmap(carBitmap(car, dp(260)))
++                contentDescription = car.label(Lang.bg)
++            })
++            text(car.label(Lang.bg), 16f, bold = true)
++        }
++        text(tr("Помага да те познаят отдалеч. Виждат я само тези, до които стига твоята тревога, и се трие с нея. Не се праща номер на кола.", "Helps people spot you. Only those who get your alarm see it, and it is deleted with the alarm. No plate number is sent."), 13f, color = Color.GRAY)
++        button(if (car == null) tr("Избери кола", "Choose a car") else tr("Смени колата", "Change the car")) { pickCar() }
++        if (car != null) button(tr("Махни колата", "Remove the car"), secondary = true) { Prefs.setCar(this, null); render() }
++        space()
++
+         // ---------- разрешения ----------
+         text(tr("Разрешения", "Permissions"), 18f, bold = true)
+         val loc = has(Manifest.permission.ACCESS_FINE_LOCATION)
+@@ -128,7 +146,29 @@ class MainActivity : Activity() {
+             startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
+         }
+         space()
+-        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин), снежните точки — 3 часа след последното потвърждение. При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min), snow points 3 hours after the last confirmation. In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
++        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин), местата със замеряне — 2 часа след последното потвърждение. При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min), pelting spots 2 hours after the last confirmation. In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
++    }
++
++    // ---------- избор на кола: марка → модел → година → цвят ----------
++    private fun pickCar() {
++        val other = tr("Друга марка…", "Another make…")
++        choose(tr("Марка", "Make"), CarArt.brands + other) { b ->
++            val list = CarArt.brands.getOrNull(b)?.let { CarArt.of(it) } ?: CarArt.others
++            val names = list.map { if (b < CarArt.brands.size) it.name else if (Lang.bg) it.body.bg else it.body.en }
++            choose(tr("Модел", "Model"), names) { m ->
++                val years = (Calendar.getInstance().get(Calendar.YEAR) downTo 1990).toList()
++                choose(tr("Година", "Year"), years.map { it.toString() }) { y ->
++                    choose(tr("Цвят", "Colour"), CarArt.colors.map { if (Lang.bg) it.bg else it.en }) { c ->
++                        Prefs.setCar(this, Car(list[m], years[y], CarArt.colors[c]))
++                        render()
++                    }
++                }
++            }
++        }
++    }
++
++    private fun choose(title: String, items: List<String>, done: (Int) -> Unit) {
++        AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> done(i) }.show()
+     }
+ 
+     // ---------- малки помощници за UI ----------
+diff --git a/android/app/src/main/java/bg/emillion/sos/Overlay.kt b/android/app/src/main/java/bg/emillion/sos/Overlay.kt
+index 43dc218..54be32e 100644
+--- a/android/app/src/main/java/bg/emillion/sos/Overlay.kt
++++ b/android/app/src/main/java/bg/emillion/sos/Overlay.kt
+@@ -3,6 +3,7 @@ package bg.emillion.sos
+ import android.animation.ValueAnimator
+ import android.annotation.SuppressLint
+ import android.content.Context
++import android.graphics.Bitmap
+ import android.graphics.Canvas
+ import android.graphics.Color
+ import android.graphics.Paint
+@@ -14,6 +15,7 @@ import android.view.Gravity
+ import android.view.MotionEvent
+ import android.view.View
+ import android.view.WindowManager
++import android.widget.ImageView
+ import android.widget.LinearLayout
+ import android.widget.TextView
+ import kotlin.math.abs
+@@ -183,9 +185,9 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private
+      * Показва или обновява картата горе. rows = редове бутони. Ако наборът бутони е същият,
+      * се сменя само текстът — без премигване.
+      */
+-    fun showCard(title: String, info: String, rows: List<List<Btn>>, bg: Int = 0xF0B71C1C.toInt()) {
++    fun showCard(title: String, info: String, rows: List<List<Btn>>, bg: Int = 0xF0B71C1C.toInt(), picture: Bitmap? = null) {
+         if (!allowed()) return
+-        val sig = rows.joinToString("|") { r -> r.joinToString(",") { it.label } } + bg
++        val sig = rows.joinToString("|") { r -> r.joinToString(",") { it.label } } + bg + (picture?.hashCode() ?: 0)
+         current = rows
+         if (card != null && sig == cardSig) {
+             cardTitle?.text = title; cardInfo?.text = info
+@@ -199,7 +201,14 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit, private
+             orientation = LinearLayout.VERTICAL
+             setPadding(px(14), px(10), px(10), px(10))
+             background = GradientDrawable().apply { setColor(bg); cornerRadius = px(14).toFloat() }
+-            addView(t); addView(i)
++            addView(t)
++            // колата на светла плочка — черна кола иначе се губи в тъмната карта
++            if (picture != null) addView(ImageView(ctx).apply {
++                setImageBitmap(picture)
++                setPadding(px(10), px(4), px(10), px(2))
++                background = GradientDrawable().apply { setColor(0xFFDCE3EA.toInt()); cornerRadius = px(10).toFloat() }
++            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(76)).apply { topMargin = px(6); bottomMargin = px(2) })
++            addView(i)
+         }
+         rows.forEachIndexed { ri, row ->
+             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(3), 0, px(3)) }
+diff --git a/android/app/src/main/java/bg/emillion/sos/SosService.kt b/android/app/src/main/java/bg/emillion/sos/SosService.kt
+index 3aaeca3..c383552 100644
+--- a/android/app/src/main/java/bg/emillion/sos/SosService.kt
++++ b/android/app/src/main/java/bg/emillion/sos/SosService.kt
+@@ -9,6 +9,7 @@ import android.app.Service
+ import android.content.Intent
+ import android.content.pm.PackageManager
+ import android.content.pm.ServiceInfo
++import android.graphics.Bitmap
+ import android.location.Geocoder
+ import android.location.Location
+ import android.location.LocationListener
+@@ -47,6 +48,8 @@ class SosService : Service(), LocationListener {
+         private const val REC_MAX_MS = 20_000
+         private const val CHOICE_SEC = 5
+         private const val SNOW_CARD_MS = 20_000L
++        private const val SPOT_NEAR_KM = 0.6
++        private const val SPOT_TTL_MS = 2 * 3600_000L
+     }
+ 
+     private val main = Handler(Looper.getMainLooper())
+@@ -72,8 +75,11 @@ class SosService : Service(), LocationListener {
+     private var playWhenArrives: String? = null
+     private var player: MediaPlayer? = null
+ 
+-    // ---------- снежни точки и избор след докосване ----------
+-    private val snows = LinkedHashMap<String, JSONObject>() // чакат да бъдат показани
++    // ---------- места, където замерят коли, и избор след докосване ----------
++    private val spots = LinkedHashMap<String, JSONObject>() // всички известни наоколо
++    private val snows = LinkedHashMap<String, JSONObject>() // показват се в момента
++    private val spotNear = HashSet<String>()                // вече предупредено отблизо
++    private val cars = HashMap<String, Pair<Car, Bitmap>>() // колата на човека в беда
+     private var choiceLeft = 0        // > 0: картата за избор е отворена и отброява
+ 
+     // ---------- моята тревога ----------
+@@ -167,6 +173,7 @@ class SosService : Service(), LocationListener {
+             cur.provider == LocationManager.GPS_PROVIDER && l.time - cur.time < 60_000) return
+         lastLoc = l
+         sendLoc(false)
++        warnNear()
+         refresh()
+     }
+ 
+@@ -257,6 +264,9 @@ class SosService : Service(), LocationListener {
+                 val isNew = !alerts.containsKey(id)
+                 val old = alerts[id]
+                 alerts[id] = m
++                if (id !in cars) m.optJSONObject("car")?.let { c ->
++                    CarArt.parse(c.optString("id"), c.optInt("year"), c.optString("color"))?.let { cars[id] = it to carBitmap(it, 480) }
++                }
+                 lookupAddress(id, m.optDouble("lat"), m.optDouble("lon"))
+                 if (id in dismissed) return
+                 if (isNew) { beep(); buzz() }
+@@ -266,23 +276,22 @@ class SosService : Service(), LocationListener {
+             }
+             "cancel" -> {
+                 val id = m.getString("id")
+-                alerts.remove(id); dismissed.remove(id); addr.remove(id)
++                alerts.remove(id); dismissed.remove(id); addr.remove(id); cars.remove(id)
+                 nm.cancel(id.hashCode())
+                 File(cacheDir, "in_$id.m4a").delete()
+                 refresh()
+             }
+             "snow" -> {
+                 val id = m.getString("id")
++                val isNew = spots.put(id, m) == null
+                 if (id in dismissed) return
+-                val isNew = !snows.containsKey(id)
+-                snows[id] = m
+-                if (isNew) { softBeep(); main.postDelayed({ hideSnow(id) }, SNOW_CARD_MS) }
+-                refresh()
++                if (snows.containsKey(id)) snows[id] = m
++                if (isNew) { if (distanceKm(m) < SPOT_NEAR_KM) spotNear.add(id); showSpot(id) } else refresh()
+             }
+-            "snowGone" -> { snows.remove(m.getString("id")); refresh() }
++            "snowGone" -> { val id = m.getString("id"); spots.remove(id); snows.remove(id); refresh() }
+             "snowSaved" -> toast(
+-                if (m.optBoolean("merged")) tr("❄ Точката вече е отбелязана — потвърди я", "❄ Already marked — you confirmed it")
+-                else tr("❄ Снежната точка е отбелязана · видяха я ${m.optInt("reached")}", "❄ Snow point marked · reached ${m.optInt("reached")}"))
++                if (m.optBoolean("merged")) tr("❄ Мястото вече е отбелязано — потвърди го", "❄ Already marked — you confirmed it")
++                else tr("❄ Предупредени наоколо: ${m.optInt("reached")}", "❄ Warned nearby: ${m.optInt("reached")}"))
+             "kindSet" -> { mineAttack = true; refresh() }
+             "audio" -> {
+                 val id = m.getString("id")
+@@ -329,7 +338,7 @@ class SosService : Service(), LocationListener {
+         kicked = true
+         Prefs.clearSession(this)
+         nm.notify(2, Notification.Builder(this, CH_ALERT)
+-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
++            .setSmallIcon(R.drawable.ic_stat)
+             .setContentTitle("SOS")
+             .setContentText(why)
+             .setContentIntent(openApp())
+@@ -366,7 +375,7 @@ class SosService : Service(), LocationListener {
+             tr("Избери какво става или изчакай", "Choose what is happening, or wait"),
+             listOf(
+                 listOf(Btn(tr("🆘 Нападнаха ме", "🆘 I was attacked"), Overlay.RED) { startAlarm(true) }),
+-                listOf(Btn(tr("❄ Снежна точка", "❄ Snow point"), Overlay.BLUE) { reportSnow() }),
++                listOf(Btn(tr("❄ Замерят коли", "❄ Cars pelted"), Overlay.BLUE) { reportSnow() }),
+                 listOf(Btn(tr("✕ Отказ", "✕ Cancel"), Overlay.GLASS) { closeChoice(); refresh() }),
+             ),
+             bg = 0xF0212121.toInt(),
+@@ -378,12 +387,29 @@ class SosService : Service(), LocationListener {
+         val l = lastLoc
+         if (l == null) toast(tr("Още няма GPS позиция", "No GPS position yet"))
+         else if (!send(JSONObject().put("t", "snow").put("lat", l.latitude).put("lon", l.longitude)))
+-            toast(tr("Няма връзка — точката не е пратена", "No connection — the point was not sent"))
++            toast(tr("Няма връзка — не е пратено", "No connection — not sent"))
+         refresh()
+     }
+ 
+     private fun hideSnow(id: String) { snows.remove(id); dismissed.add(id); refresh() }
+ 
++    /** Картата стои 20 сек; скрита сама, се показва още веднъж, когато наближиш мястото. */
++    private fun showSpot(id: String) {
++        val s = spots[id] ?: return
++        snows[id] = s
++        softBeep()
++        main.postDelayed({ if (snows.remove(id) != null) refresh() }, SNOW_CARD_MS)
++        refresh()
++    }
++
++    private fun warnNear() {
++        val old = System.currentTimeMillis() - SPOT_TTL_MS
++        spots.values.removeAll { it.optLong("ts") < old }
++        for ((id, s) in spots) {
++            if (id !in dismissed && id !in spotNear && distanceKm(s) < SPOT_NEAR_KM) { spotNear.add(id); showSpot(id) }
++        }
++    }
++
+     private fun onHold() {
+         if (mine || minePending) { send(JSONObject().put("t", "cancel")); clearMine(); return }
+         startAlarm(false)
+@@ -403,7 +429,9 @@ class SosService : Service(), LocationListener {
+         mineExact = Prefs.exact(this)
+         mineAttack = attack
+         minePending = true
+-        send(JSONObject().put("t", "sos").put("lat", l.latitude).put("lon", l.longitude).put("exact", mineExact).put("kind", if (attack) "attack" else "help"))
++        send(JSONObject().put("t", "sos").put("lat", l.latitude).put("lon", l.longitude).put("exact", mineExact).put("kind", if (attack) "attack" else "help").apply {
++            Prefs.car(this@SosService)?.let { put("car", JSONObject().put("id", CarArt.idOf(it.model)).put("year", it.year).put("color", it.color.id)) }
++        })
+         vibrateOnce()
+         if (hasMic()) startRecording() else mineVoice = tr("🎙 Няма разрешение за микрофон", "🎙 No microphone permission")
+         refresh()
+@@ -565,13 +593,13 @@ class SosService : Service(), LocationListener {
+         if (isAttack(a)) {
+             rows.add(listOf(Btn("📞 112", Overlay.GREEN) { dial112() }))
+             overlay.showCard(tr("🆘 НАПАДНАТ · Помощ $n$more", "🆘 ATTACKED · Help $n$more"),
+-                info(a) + "\n" + tr("Звънни на 112. Не отивай сам.", "Call 112. Do not go alone."), rows)
+-        } else overlay.showCard(tr("SOS · Помощ $n$more", "SOS · Help $n$more"), info(a), rows)
++                info(a) + "\n" + tr("Звънни на 112. Не отивай сам.", "Call 112. Do not go alone."), rows, picture = cars[id]?.second)
++        } else overlay.showCard(tr("SOS · Помощ $n$more", "SOS · Help $n$more"), info(a), rows, picture = cars[id]?.second)
+     }
+ 
+     private fun isAttack(a: JSONObject) = a.optString("kind") == "attack"
+ 
+-    /** Снежна точка: синя карта за 20 сек, без рамка и без повторно писукане. */
++    /** Място, където замерят коли: синя карта, без рамка. Заобикаляне, не преследване — замерящите често са деца. */
+     private fun showSnow() {
+         val s = snows.values.minByOrNull { distanceKm(it) } ?: return
+         val id = s.getString("id")
+@@ -580,10 +608,10 @@ class SosService : Service(), LocationListener {
+         val yes = s.optInt("yes")
+         val conf = if (yes > 0) tr(" · потвърдена от $yes", " · confirmed by $yes") else ""
+         fun vote(there: Boolean) { send(JSONObject().put("t", "snowVote").put("id", id).put("there", there)); hideSnow(id) }
+-        overlay.showCard(tr("❄ Снежна точка · $km км", "❄ Snow point · $km km"), tr("преди $mins мин$conf", "$mins min ago$conf"), listOf(
++        overlay.showCard(tr("❄ Замерят коли · $km км", "❄ Cars pelted · $km km"), tr("преди $mins мин$conf\nЗаобиколи. Не спирай и не гони никого.", "$mins min ago$conf\nGo around. Do not stop or chase anyone."), listOf(
+             listOf(
+-                Btn(tr("Още е там", "Still there"), Overlay.GLASS) { vote(true) },
+-                Btn(tr("Чисто е", "Clear now"), Overlay.GLASS) { vote(false) },
++                Btn(tr("Още замерят", "Still going"), Overlay.GLASS) { vote(true) },
++                Btn(tr("Вече няма", "It is over"), Overlay.GLASS) { vote(false) },
+             ),
+             listOf(
+                 Btn(tr("📍 Карта", "📍 Map"), Overlay.GLASS) { open(mapUri(s.optDouble("lat"), s.optDouble("lon"))) },
+@@ -638,7 +666,8 @@ class SosService : Service(), LocationListener {
+         val helpers = a.optInt("helpers")
+         val h = if (helpers > 0) tr(" · идват $helpers", " · $helpers coming") else ""
+         val voice = if (a.optBoolean("audio")) tr("🎙 има гласово съобщение\n", "🎙 has a voice message\n") else ""
+-        return "$voice$where\n" + tr("$km км · преди $mins мин$h", "$km km · $mins min ago$h")
++        val car = cars[id]?.first?.let { "🚗 " + it.label(Lang.bg) + "\n" } ?: ""
++        return "$voice$car$where\n" + tr("$km км · преди $mins мин$h", "$km km · $mins min ago$h")
+     }
+ 
+     /** Улица по координатите. Пак се търси, ако точката се е преместила над 150 м. */
+@@ -679,7 +708,7 @@ class SosService : Service(), LocationListener {
+         )
+         val text = info(a)
+         nm.notify(id.hashCode(), Notification.Builder(this, CH_ALERT)
+-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
++            .setSmallIcon(R.drawable.ic_stat)
+             .setContentTitle(if (isAttack(a)) tr("🆘 Помощ ${a.optInt("n")} е нападнат — звънни на 112", "🆘 Help ${a.optInt("n")} was attacked — call 112")
+                 else tr("SOS · Помощ ${a.optInt("n")} има нужда от помощ", "SOS · Help ${a.optInt("n")} needs help"))
+             .setStyle(Notification.BigTextStyle().bigText(text))
+@@ -688,6 +717,7 @@ class SosService : Service(), LocationListener {
+             .addAction(Notification.Action.Builder(null, "Waze", pi(wazeUri(lat, lon), 1)).build())
+             .addAction(Notification.Action.Builder(null, "Google Maps", pi(gmapsDirUri(lat, lon), 2)).build())
+             .setCategory(Notification.CATEGORY_ALARM)
++            .apply { cars[id]?.let { setLargeIcon(it.second) } }
+             .setColor(0xFFD32F2F.toInt())
+             .setOnlyAlertOnce(true)
+             .build())
+@@ -696,7 +726,7 @@ class SosService : Service(), LocationListener {
+     private fun status(s: String) = nm.notify(NOTIF_RUN, runNotif(s))
+ 
+     private fun runNotif(s: String): Notification = Notification.Builder(this, CH_RUN)
+-        .setSmallIcon(android.R.drawable.ic_dialog_alert)
++        .setSmallIcon(R.drawable.ic_stat)
+         .setContentTitle("SOS")
+         .setContentText(s)
+         .setOngoing(true)
+@@ -716,7 +746,7 @@ class SosService : Service(), LocationListener {
+         val head = if (mine) tr("Тревогата е пусната · стигна до $mineReached", "Alarm sent · reached $mineReached") else tr("Изпраща тревогата…", "Sending the alarm…")
+         val sub = if (mineHelpers > 0) tr("Идват: $mineHelpers · последно $mineLastHelper", "Coming: $mineHelpers · latest $mineLastHelper") else tr("Още никой не е тръгнал", "Nobody is on the way yet")
+         nm.notify(NOTIF_MINE, Notification.Builder(this, CH_RUN)
+-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
++            .setSmallIcon(R.drawable.ic_stat)
+             .setContentTitle("🔴 $head")
+             .setContentText(sub)
+             .setOngoing(true)
+diff --git a/worker/src/worker.js b/worker/src/worker.js
+index 12b43d8..08eec20 100644
+--- a/worker/src/worker.js
++++ b/worker/src/worker.js
+@@ -6,10 +6,10 @@
+ const RADIUS_KM = 7;
+ const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
+ const REACH_MS = 60 * 60 * 1000;          // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
+-const SNOW_KM = 3;                        // снежна точка се показва на тези в 3 км
+-const SNOW_TTL_MS = 3 * 3600 * 1000;      // изтича след 3 ч; „Още е там" я удължава
++const SNOW_KM = 3;                        // „Замерят коли" (ледени топки и др.) се показва на тези в 3 км
++const SNOW_TTL_MS = 2 * 3600 * 1000;      // изтича след 2 ч; „Още замерят" го удължава
+ const SNOW_COOLDOWN_MS = 60 * 1000;
+-const SNOW_GONE_VOTES = 2;                // толкова различни „Чисто е" я махат
++const SNOW_GONE_VOTES = 2;                // толкова различни „Вече няма" го махат
+ const SNOW_MERGE_KM = 0.1;                // втора точка на под 100 м потвърждава първата
+ const ALARM_TTL_MS = 30 * 60 * 1000;      // тревога изтича сама след 30 мин
+ const SOS_COOLDOWN_MS = 3 * 60 * 1000;    // нова тревога най-много веднъж на 3 мин — злото може да се върне
+@@ -21,13 +21,14 @@ const AUDIO_MAX_B64 = 400000;             // ~300 KB звук; 20 сек AAC е
+ const AUDIO_CHUNK = 100000;
+ const CELL_DEG = 0.0027;                  // ~300 м клетка за „само района"
+ // Подписаното APK се строи в mvr-worker (там е ключът за Cloudflare, от който се чете ключът за подписване).
++const SITE = 'https://fish.taxi/sos/';   // публичната страница; този адрес е само за връзка на приложението
+ const APK_URL = 'https://github.com/emillion-lab/mvr-worker/releases/download/sos-apk-latest/SOS.apk';
+ 
+ export default {
+   async fetch(req, env) {
+     const url = new URL(req.url);
+-    if (url.pathname === '/health') return json({ ok: true, v: 4 });
+-    if (url.pathname === '/' && req.method === 'GET') return html(home(pageLang(req, url)));
++    if (url.pathname === '/health') return json({ ok: true, v: 5 });
++    if (url.pathname === '/' && req.method === 'GET') return Response.redirect(SITE, 302);
+     if (url.pathname === '/SOS.apk') return apk(pageLang(req, url));
+     return env.HUB.get(env.HUB.idFromName('sofia')).fetch(req);
+   },
+@@ -212,6 +213,8 @@ export class Hub {
+       al.lat = a.lat; al.lon = a.lon; al.upd = now;
+       al.exact = !!m.exact;
+       if (m.kind === 'attack') al.kind = 'attack';
++      const car = cleanCar(m.car);
++      if (car) al.car = car;
+       await this.db.put('alarm:' + a.dev, al);
+       if (!existing) {
+         await this.db.put('cool:' + a.dev, now);
+@@ -232,14 +235,14 @@ export class Hub {
+       return send(ws, { t: 'kindSet', kind: al.kind });
+     }
+ 
+-    // ---------- снежни точки: място на пътя, не човек в беда ----------
++    // ---------- замерят коли: място на пътя, не човек в беда ----------
+     if (m.t === 'snow') {
+       if (!valid(m.lat, m.lon)) return send(ws, { t: 'error', msg: T(a.lang, 'Няма GPS позиция — изчакай секунда', 'No GPS position — wait a second') });
+       const d = await this.db.get('dev:' + a.dev);
+       if (!d || d.blocked) return send(ws, { t: 'error', msg: T(a.lang, 'Устройството е спряно', 'This device is blocked') });
+       if (d.mutedUntil > now) return send(ws, { t: 'muted', until: d.mutedUntil });
+       if (now - ((await this.db.get('scool:' + a.dev)) || 0) < SNOW_COOLDOWN_MS)
+-        return send(ws, { t: 'error', msg: T(a.lang, 'Нова снежна точка може след минута', 'A new snow point is possible in a minute') });
++        return send(ws, { t: 'error', msg: T(a.lang, 'Ново място може след минута', 'A new spot is possible in a minute') });
+       await this.db.put('scool:' + a.dev, now);
+       const here = { lat: +m.lat, lon: +m.lon };
+       const near = (await this.snowPoints()).find((s) => km(s, here) <= SNOW_MERGE_KM);
+@@ -425,6 +428,7 @@ export class Hub {
+     send(w, {
+       t: 'alert', id: al.id, n: al.n, lat: p.lat, lon: p.lon, exact: !!al.exact, ts: al.ts,
+       km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio, kind: al.kind || 'help',
++      ...(al.car ? { car: al.car } : {}),
+     });
+     if (!a.known.includes(al.id)) {
+       a.known = [...a.known, al.id].slice(-20);
+@@ -475,6 +479,13 @@ function pageLang(req, url) {
+   return !al || al.startsWith('bg') ? 'bg' : 'en';
+ }
+ 
++// Колата е само код от списъка в приложението, година и цвят — никакъв свободен текст към чужди екрани.
++function cleanCar(c) {
++  if (!c || !/^[a-z0-9-]{1,30}$/.test(c.id) || !/^[a-z]{1,10}$/.test(c.color)) return null;
++  const year = Number(c.year);
++  return Number.isInteger(year) && year >= 1980 && year <= 2100 ? { id: c.id, year, color: c.color } : null;
++}
++
+ // ---------- помощни ----------
+ function valid(lat, lon) { return lat !== null && lon !== null && Number.isFinite(+lat) && Number.isFinite(+lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180; }
+ function km(a, b) {
+@@ -502,42 +513,3 @@ function same(a, b) {
+ }
+ 
+ export const _test = { pub, km };
+-
+-const STYLE = `<style>
+-:root{--bg:#fff;--fg:#111;--mut:#666;--red:#d32f2f;--line:#ddd}
+-@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#eee;--mut:#999;--line:#333}}
+-body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:640px}
+-h1{font-size:20px;color:var(--red)}input,button,a.btn{display:block;text-align:center;text-decoration:none;font:inherit;padding:12px;border-radius:8px;border:1px solid var(--line);width:100%;box-sizing:border-box;margin:4px 0;background:var(--bg);color:var(--fg)}
+-button,a.btn{background:var(--red);color:#fff;border:0;font-weight:600}button.sec,a.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+-button.mini{display:inline-block;width:auto;padding:6px 10px;margin:0 0 0 8px;font-size:14px}
+-.row{padding:8px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}.mut{color:var(--mut);font-size:14px}
+-h2{font-size:17px;margin:20px 0 6px}
+-</style>`;
+-
+-const HOME = {
+-  bg: {
+-    h1: 'SOS — помощ наоколо',
+-    p: 'Паник бутон за всеки, без регистрация. Тревогата стига веднага до хората наоколо с приложението, в радиус 7 км. Можеш да оставиш гласово съобщение и да избереш дали да покажеш точното място или само района.',
+-    dl: 'Свали приложението (Android)',
+-    note: 'При непосредствена опасност звънни на 112. Приложението не е спешна служба и не гарантира, че някой ще дойде.',
+-    other: '<a href="/?lang=en">English</a>',
+-  },
+-  en: {
+-    h1: 'SOS — help nearby',
+-    p: 'A panic button for everyone, no sign-up. The alarm reaches people nearby who have the app, within 7 km, right away. You can leave a voice message and choose whether to show your exact location or only the area.',
+-    dl: 'Download the app (Android)',
+-    note: 'In immediate danger call 112. This app is not an emergency service and does not guarantee that anyone will come.',
+-    other: '<a href="/?lang=bg">Български</a>',
+-  },
+-};
+-function home(lang) {
+-  const h = HOME[lang];
+-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
+-<meta name="viewport" content="width=device-width,initial-scale=1"><title>SOS</title>${STYLE}</head><body>
+-<p class="mut" style="text-align:right;margin:0">${h.other}</p>
+-<h1>${h.h1}</h1>
+-<p>${h.p}</p>
+-<a class="btn" href="/SOS.apk?lang=${lang}">${h.dl}</a>
+-<p class="mut">${h.note}</p>
+-</body></html>`;
+-}
+diff --git a/worker/test/hub.test.mjs b/worker/test/hub.test.mjs
+index 94bcc7e..2f14d47 100644
+--- a/worker/test/hub.test.mjs
++++ b/worker/test/hub.test.mjs
+@@ -130,21 +130,24 @@ check(F.last('alert').kind === 'help', 'обикновена тревога е k
+ await msg(E, { t: 'kind', kind: 'attack' });
+ check(F.last('alert').kind === 'attack' && E.last('kindSet'), '„Нападнаха ме" се добавя към пусната тревога');
+ await msg(E, { t: 'cancel' });
+-await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack' });
++await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
++assert.deepEqual(E.last('alert').car, { id: 'kia-ceed', year: 2019, color: 'taxi' }); check(true, 'колата тръгва с тревогата, без излишни полета');
+ check(E.last('alert').kind === 'attack' && F.last('sent').kind === 'attack', '„Нападнаха ме" направо');
+ await msg(F, { t: 'cancel' });
+ 
++check(!JSON.stringify([...hub.db.m]).includes('kia-ceed'), 'колата се трие с тревогата и не влиза в дневника');
+ // спящ телефон: последна позиция преди 30 мин
+ G.att.ts = Date.now() - 30 * 60000; const g0 = G.inbox.length;
+ await hub.db.delete('cool:abcd0001');
+-await msg(E, { t: 'sos', lat: 43.2, lon: 27.9 });
++await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
++check(!F.last('alert').car, 'свободен текст вместо кола се отказва');
+ check(G.inbox.length > g0 && E.last('sent').reached === 2, 'спящ телефон получава, но не се брои в „стигна до"');
+ await msg(E, { t: 'cancel' });
+ 
+ // снежни точки
+ await msg(E, { t: 'snow', lat: 43.2, lon: 27.9 });
+ const sn = F.last('snow');
+-check(E.last('snowSaved') && sn && !('n' in sn), 'снежна точка стига до F, без номер на подателя');
++check(E.last('snowSaved') && sn && !('n' in sn), '„замерят коли" стига до F, без номер на подателя');
+ check(!OLD.last('snow') && !B.last('snow'), 'стара версия и далечен телефон не я получават');
+ await msg(E, { t: 'snow', lat: 43.21, lon: 27.9 });
+ check(/минута/.test(E.last('error').msg), 'втора точка веднага → изчакай');
+@@ -157,9 +160,9 @@ await msg(F, { t: 'snowVote', id: sn.id, there: false });
+ await msg(F, { t: 'snowVote', id: sn.id, there: false });
+ check(!F.last('snowGone'), 'един човек не може сам да я махне');
+ await msg(LATE, { t: 'snowVote', id: sn.id, there: false });
+-check(F.last('snowGone') && !(await hub.snowPoints()).length, 'двама „Чисто е" я махат');
++check(F.last('snowGone') && !(await hub.snowPoints()).length, 'двама „Вече няма" го махат');
+ await hub.db.put('snow:old', { id: 'old', dev: 'x', lat: 43.2, lon: 27.9, ts: 0, upd: Date.now() - 4 * 3600e3, yes: [], gone: [] });
+-check(!(await hub.snowPoints()).length, 'след 3 часа изтича');
++check(!(await hub.snowPoints()).length, 'след 2 часа изтича');
+ 
+ // таван на нови устройства от едно IP
+ let last;
