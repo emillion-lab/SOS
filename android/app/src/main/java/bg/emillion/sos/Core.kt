@@ -65,7 +65,7 @@ object Net {
         .pingInterval(25, TimeUnit.SECONDS)
         .build()
 
-    val wsUrl: String get() = BuildConfig.SERVER.replaceFirst("https", "wss") + "/ws?lang=" + Lang.code + "&token="
+    val wsUrl: String get() = BuildConfig.SERVER.replaceFirst("https", "wss") + "/ws?v=2&lang=" + Lang.code + "&token="
 
     /** Блокира — вика се от нишка. Без регистрация: само ид на устройството. */
     fun register(device: String): JSONObject {

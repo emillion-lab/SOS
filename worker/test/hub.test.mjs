@@ -119,6 +119,48 @@ await hub.fetch(new Request('https://x/admin/block', { method: 'POST', headers: 
 check(B.last('kicked') && C.last('cancel'), 'блокиран B е изхвърлен, тревогата му спряна');
 check((await hub.fetch(req('/register', { device: 'bbbb2222' }))).status === 403, 'блокираният не може да влезе отново');
 
+// нападнаха ме
+const E = await phone('abcd0001', 43.2000, 27.9000);
+const F = await phone('abcd0002', 43.2050, 27.9000);
+const G = await phone('abcd0003', 43.2060, 27.9010);
+const OLD = await phone('abcd0004', 43.2050, 27.9050); // стара версия на приложението
+for (const w of [E, F, G]) w.att.v = 2;
+await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, exact: false });
+check(F.last('alert').kind === 'help', 'обикновена тревога е kind=help');
+await msg(E, { t: 'kind', kind: 'attack' });
+check(F.last('alert').kind === 'attack' && E.last('kindSet'), '„Нападнаха ме" се добавя към пусната тревога');
+await msg(E, { t: 'cancel' });
+await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack' });
+check(E.last('alert').kind === 'attack' && F.last('sent').kind === 'attack', '„Нападнаха ме" направо');
+await msg(F, { t: 'cancel' });
+
+// спящ телефон: последна позиция преди 30 мин
+G.att.ts = Date.now() - 30 * 60000; const g0 = G.inbox.length;
+await hub.db.delete('cool:abcd0001');
+await msg(E, { t: 'sos', lat: 43.2, lon: 27.9 });
+check(G.inbox.length > g0 && E.last('sent').reached === 2, 'спящ телефон получава, но не се брои в „стигна до"');
+await msg(E, { t: 'cancel' });
+
+// снежни точки
+await msg(E, { t: 'snow', lat: 43.2, lon: 27.9 });
+const sn = F.last('snow');
+check(E.last('snowSaved') && sn && !('n' in sn), 'снежна точка стига до F, без номер на подателя');
+check(!OLD.last('snow') && !B.last('snow'), 'стара версия и далечен телефон не я получават');
+await msg(E, { t: 'snow', lat: 43.21, lon: 27.9 });
+check(/минута/.test(E.last('error').msg), 'втора точка веднага → изчакай');
+await msg(F, { t: 'snow', lat: 43.2002, lon: 27.9 });
+check(F.last('snowSaved').merged && F.last('snowSaved').id === sn.id, 'точка на 20 м потвърждава същата');
+const LATE = await phone('abcd0005', 43.5, 27.9); LATE.att.v = 2;
+await msg(LATE, { t: 'loc', lat: 43.21, lon: 27.9 });
+check(LATE.last('snow').id === sn.id, 'който влезе в 3 км по-късно, също я вижда');
+await msg(F, { t: 'snowVote', id: sn.id, there: false });
+await msg(F, { t: 'snowVote', id: sn.id, there: false });
+check(!F.last('snowGone'), 'един човек не може сам да я махне');
+await msg(LATE, { t: 'snowVote', id: sn.id, there: false });
+check(F.last('snowGone') && !(await hub.snowPoints()).length, 'двама „Чисто е" я махат');
+await hub.db.put('snow:old', { id: 'old', dev: 'x', lat: 43.2, lon: 27.9, ts: 0, upd: Date.now() - 4 * 3600e3, yes: [], gone: [] });
+check(!(await hub.snowPoints()).length, 'след 3 часа изтича');
+
 // таван на нови устройства от едно IP
 let last;
 for (let i = 0; i < 30; i++) last = await hub.fetch(req('/register', { device: 'e' + String(i).padStart(7, '0') }));

@@ -23,13 +23,14 @@ data class Btn(val label: String, val color: Int, val action: () -> Unit)
 
 /**
  * Прозорци над всички приложения:
- *  - плаващ бутон SOS (влачи се; задържане 2 сек = тревога / спиране на моята тревога)
+ *  - плаващ бутон SOS (влачи се; докосване = избор с отброяване; задържане 2 сек = веднага / спиране)
  *  - мигаща червена рамка по края — не приема докосвания, всичко отдолу работи
  *  - карта горе: или моята тревога (запис, точна локация, 112, спри), или чужда (чуй, карта, навигация)
  */
-class Overlay(private val ctx: Context, private val onHold: () -> Unit) {
+class Overlay(private val ctx: Context, private val onHold: () -> Unit, private val onTap: () -> Unit) {
     companion object {
         const val GREEN = 0xFF2E7D32.toInt()
+        const val RED = 0xFFD32F2F.toInt()
         const val BLUE = 0xFF1E88E5.toInt()
         const val WAZE = 0xFF33CCFF.toInt()
         const val GLASS = 0x55FFFFFF
@@ -74,12 +75,13 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit) {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         var dragging = false
         // Броячът е в балонче НАД бутона — под пръста не се вижда. Точно 2 сек: „2" → „1" → тревога.
-        val fire = Runnable { if (!dragging) { hideBubble(); v.text = "…"; onHold() } }
+        var fired = false
+        val fire = Runnable { if (!dragging) { fired = true; hideBubble(); v.text = "…"; onHold() } }
         val tick1 = Runnable { if (!dragging) showBubble(lp, if (alarmOn) tr("Спира след 1", "Stops in 1") else "1") }
         v.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragging = false
+                    downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragging = false; fired = false
                     showBubble(lp, if (alarmOn) tr("Спира след 2", "Stops in 2") else "2")
                     v.postDelayed(tick1, 1000); v.postDelayed(fire, 2000)
                 }
@@ -99,6 +101,7 @@ class Overlay(private val ctx: Context, private val onHold: () -> Unit) {
                     v.removeCallbacks(tick1); v.removeCallbacks(fire)
                     hideBubble()
                     restoreLabel(v)
+                    if (e.action == MotionEvent.ACTION_UP && !dragging && !fired) onTap()
                 }
             }
             true

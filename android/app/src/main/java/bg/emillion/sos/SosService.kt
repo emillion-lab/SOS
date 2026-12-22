@@ -45,6 +45,8 @@ class SosService : Service(), LocationListener {
         private const val NOTIF_RUN = 1
         private const val NOTIF_MINE = 3
         private const val REC_MAX_MS = 20_000
+        private const val CHOICE_SEC = 5
+        private const val SNOW_CARD_MS = 20_000L
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -70,7 +72,12 @@ class SosService : Service(), LocationListener {
     private var playWhenArrives: String? = null
     private var player: MediaPlayer? = null
 
+    // ---------- снежни точки и избор след докосване ----------
+    private val snows = LinkedHashMap<String, JSONObject>() // чакат да бъдат показани
+    private var choiceLeft = 0        // > 0: картата за избор е отворена и отброява
+
     // ---------- моята тревога ----------
+    private var mineAttack = false
     private var mine = false          // сървърът я потвърди
     private var minePending = false   // пратена, чака потвърждение
     private var mineReached = 0
@@ -100,7 +107,7 @@ class SosService : Service(), LocationListener {
         } catch (e: Exception) {
             running = false; stopSelf(); return
         }
-        overlay = Overlay(this, onHold = ::onHold)
+        overlay = Overlay(this, onHold = ::onHold, onTap = ::onTap)
         overlay.showButton()
         startLocation()
         connect()
@@ -146,7 +153,7 @@ class SosService : Service(), LocationListener {
         lm = m
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
-                if (m.isProviderEnabled(p)) {
+                if (p in m.allProviders) { // и изключен: тръгва сам, когато включат локацията
                     m.requestLocationUpdates(p, 15_000L, 30f, this, Looper.getMainLooper())
                     m.getLastKnownLocation(p)?.let { if (lastLoc == null) lastLoc = it }
                 }
@@ -264,6 +271,19 @@ class SosService : Service(), LocationListener {
                 File(cacheDir, "in_$id.m4a").delete()
                 refresh()
             }
+            "snow" -> {
+                val id = m.getString("id")
+                if (id in dismissed) return
+                val isNew = !snows.containsKey(id)
+                snows[id] = m
+                if (isNew) { softBeep(); main.postDelayed({ hideSnow(id) }, SNOW_CARD_MS) }
+                refresh()
+            }
+            "snowGone" -> { snows.remove(m.getString("id")); refresh() }
+            "snowSaved" -> toast(
+                if (m.optBoolean("merged")) tr("❄ Точката вече е отбелязана — потвърди я", "❄ Already marked — you confirmed it")
+                else tr("❄ Снежната точка е отбелязана · видяха я ${m.optInt("reached")}", "❄ Snow point marked · reached ${m.optInt("reached")}"))
+            "kindSet" -> { mineAttack = true; refresh() }
             "audio" -> {
                 val id = m.getString("id")
                 val f = File(cacheDir, "in_$id.m4a")
@@ -274,6 +294,7 @@ class SosService : Service(), LocationListener {
                 mine = true; minePending = false
                 mineReached = m.optInt("reached")
                 mineExact = m.optBoolean("exact")
+                mineAttack = m.optString("kind") == "attack"
                 overlay.setAlarm(true)
                 pendingAudio?.let { pendingAudio = null; sendAudio(it) }
                 if (recorder == null && pendingAudio == null && mineVoice != tr("🎙 Изпраща гласа…", "🎙 Sending voice…")) after112() // без глас — 112 веднага
@@ -318,18 +339,71 @@ class SosService : Service(), LocationListener {
     }
 
     // ---------- моята тревога ----------
+    /** Едно докосване: избор, а без избор SOS тръгва сам — човек в беда може да няма време за втори натиск. */
+    private fun onTap() {
+        if (mine || minePending) { toast(tr("За спиране задръж бутона 2 сек", "Hold the button 2 sec to stop")); return }
+        if (choiceLeft > 0) return
+        choiceLeft = CHOICE_SEC
+        vibrateOnce()
+        refresh()
+        main.postDelayed(choiceTick, 1000)
+    }
+
+    private val choiceTick = object : Runnable {
+        override fun run() {
+            if (choiceLeft <= 0) return
+            choiceLeft--
+            if (choiceLeft == 0) startAlarm(false) else { refresh(); main.postDelayed(this, 1000) }
+        }
+    }
+
+    private fun closeChoice() { choiceLeft = 0; main.removeCallbacks(choiceTick) }
+
+    private fun showChoice() {
+        overlay.hideBorder()
+        overlay.showCard(
+            tr("SOS тръгва след $choiceLeft", "SOS goes out in $choiceLeft"),
+            tr("Избери какво става или изчакай", "Choose what is happening, or wait"),
+            listOf(
+                listOf(Btn(tr("🆘 Нападнаха ме", "🆘 I was attacked"), Overlay.RED) { startAlarm(true) }),
+                listOf(Btn(tr("❄ Снежна точка", "❄ Snow point"), Overlay.BLUE) { reportSnow() }),
+                listOf(Btn(tr("✕ Отказ", "✕ Cancel"), Overlay.GLASS) { closeChoice(); refresh() }),
+            ),
+            bg = 0xF0212121.toInt(),
+        )
+    }
+
+    private fun reportSnow() {
+        closeChoice()
+        val l = lastLoc
+        if (l == null) toast(tr("Още няма GPS позиция", "No GPS position yet"))
+        else if (!send(JSONObject().put("t", "snow").put("lat", l.latitude).put("lon", l.longitude)))
+            toast(tr("Няма връзка — точката не е пратена", "No connection — the point was not sent"))
+        refresh()
+    }
+
+    private fun hideSnow(id: String) { snows.remove(id); dismissed.add(id); refresh() }
+
     private fun onHold() {
         if (mine || minePending) { send(JSONObject().put("t", "cancel")); clearMine(); return }
+        startAlarm(false)
+    }
+
+    private fun startAlarm(attack: Boolean) {
+        closeChoice()
+        if (mine || minePending) return
         val l = lastLoc
         if (!online || l == null) {
             toast(if (!online) tr("Няма връзка! Звънни на 112.", "No connection! Call 112.") else tr("Още няма GPS позиция. Звънни на 112.", "No GPS position yet. Call 112."))
             dial112()
+            refresh()
             return
         }
         did112 = false; mineVoice = ""; mineHelpers = 0; mineLastHelper = ""; mineReached = 0
         mineExact = Prefs.exact(this)
+        mineAttack = attack
         minePending = true
-        send(JSONObject().put("t", "sos").put("lat", l.latitude).put("lon", l.longitude).put("exact", mineExact))
+        send(JSONObject().put("t", "sos").put("lat", l.latitude).put("lon", l.longitude).put("exact", mineExact).put("kind", if (attack) "attack" else "help"))
         vibrateOnce()
         if (hasMic()) startRecording() else mineVoice = tr("🎙 Няма разрешение за микрофон", "🎙 No microphone permission")
         refresh()
@@ -465,8 +539,11 @@ class SosService : Service(), LocationListener {
     private fun refresh() {
         if (!::overlay.isInitialized) return
         if (mine || minePending) { showMine(); return } // в беда съм — моята карта е по-важна
+        if (choiceLeft > 0) { showChoice(); return }
         val list = active()
-        if (list.isEmpty()) { overlay.hideCard(); overlay.hideBorder(); return }
+        if (list.isEmpty()) {
+            if (snows.isNotEmpty()) { overlay.hideBorder(); showSnow(); return }
+            overlay.hideCard(); overlay.hideBorder(); return }
         val a = list.minByOrNull { distanceKm(it) } ?: return
         val id = a.getString("id")
         overlay.showBorder()
@@ -484,12 +561,41 @@ class SosService : Service(), LocationListener {
             Btn(tr("⚠ Фалшива", "⚠ False"), Overlay.DARK) { onAlertAction(id, "false") },
             Btn(tr("✕ Скрий", "✕ Hide"), Overlay.GLASS) { onAlertAction(id, "dismiss") },
         ))
-        overlay.showCard(tr("SOS · Помощ ${a.optInt("n")}$more", "SOS · Help ${a.optInt("n")}$more"), info(a), rows)
+        val n = a.optInt("n")
+        if (isAttack(a)) {
+            rows.add(listOf(Btn("📞 112", Overlay.GREEN) { dial112() }))
+            overlay.showCard(tr("🆘 НАПАДНАТ · Помощ $n$more", "🆘 ATTACKED · Help $n$more"),
+                info(a) + "\n" + tr("Звънни на 112. Не отивай сам.", "Call 112. Do not go alone."), rows)
+        } else overlay.showCard(tr("SOS · Помощ $n$more", "SOS · Help $n$more"), info(a), rows)
+    }
+
+    private fun isAttack(a: JSONObject) = a.optString("kind") == "attack"
+
+    /** Снежна точка: синя карта за 20 сек, без рамка и без повторно писукане. */
+    private fun showSnow() {
+        val s = snows.values.minByOrNull { distanceKm(it) } ?: return
+        val id = s.getString("id")
+        val km = String.format(Locale.US, "%.1f", distanceKm(s))
+        val mins = ((System.currentTimeMillis() - s.optLong("ts")) / 60_000).coerceAtLeast(0)
+        val yes = s.optInt("yes")
+        val conf = if (yes > 0) tr(" · потвърдена от $yes", " · confirmed by $yes") else ""
+        fun vote(there: Boolean) { send(JSONObject().put("t", "snowVote").put("id", id).put("there", there)); hideSnow(id) }
+        overlay.showCard(tr("❄ Снежна точка · $km км", "❄ Snow point · $km km"), tr("преди $mins мин$conf", "$mins min ago$conf"), listOf(
+            listOf(
+                Btn(tr("Още е там", "Still there"), Overlay.GLASS) { vote(true) },
+                Btn(tr("Чисто е", "Clear now"), Overlay.GLASS) { vote(false) },
+            ),
+            listOf(
+                Btn(tr("📍 Карта", "📍 Map"), Overlay.GLASS) { open(mapUri(s.optDouble("lat"), s.optDouble("lon"))) },
+                Btn(tr("✕ Скрий", "✕ Hide"), Overlay.GLASS) { hideSnow(id) },
+            ),
+        ), bg = 0xF01565C0.toInt())
     }
 
     private fun showMine() {
         notifyMine()
-        val head = if (mine) tr("🔴 Тревога · стигна до $mineReached", "🔴 Alarm · reached $mineReached") else tr("🔴 Изпраща тревогата…", "🔴 Sending the alarm…")
+        val what = if (mineAttack) tr("Нападнат", "Attacked") else tr("Тревога", "Alarm")
+        val head = if (mine) tr("🔴 $what · стигна до $mineReached", "🔴 $what · reached $mineReached") else tr("🔴 Изпраща тревогата…", "🔴 Sending the alarm…")
         val voice = recorder?.let {
             val s = ((System.currentTimeMillis() - recStart) / 1000).coerceAtMost(20)
             tr("🎙 Записва… $s / 20 сек — говори", "🎙 Recording… $s / 20 sec — speak")
@@ -506,6 +612,7 @@ class SosService : Service(), LocationListener {
             send(JSONObject().put("t", "exact").put("on", !mineExact))
         })
         rows.add(r1)
+        if (mine && !mineAttack) rows.add(listOf(Btn(tr("🆘 Нападнаха ме", "🆘 I was attacked"), Overlay.RED) { send(JSONObject().put("t", "kind").put("kind", "attack")) }))
         rows.add(listOf(
             Btn("📞 112", Overlay.GREEN) { dial112() },
             Btn(tr("✕ Спри тревогата", "✕ Stop the alarm"), Overlay.DARK) { send(JSONObject().put("t", "cancel")); clearMine() },
@@ -573,7 +680,8 @@ class SosService : Service(), LocationListener {
         val text = info(a)
         nm.notify(id.hashCode(), Notification.Builder(this, CH_ALERT)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle(tr("SOS · Помощ ${a.optInt("n")} има нужда от помощ", "SOS · Help ${a.optInt("n")} needs help"))
+            .setContentTitle(if (isAttack(a)) tr("🆘 Помощ ${a.optInt("n")} е нападнат — звънни на 112", "🆘 Help ${a.optInt("n")} was attacked — call 112")
+                else tr("SOS · Помощ ${a.optInt("n")} има нужда от помощ", "SOS · Help ${a.optInt("n")} needs help"))
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentText(text.replace('\n', ' '))
             .setContentIntent(pi(mapUri(lat, lon), 0))
@@ -623,6 +731,15 @@ class SosService : Service(), LocationListener {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45)
             for (i in 0 until 3) main.postDelayed({ tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 250) }, i * 450L)
             main.postDelayed({ tg.release() }, 1600)
+        } catch (_: Exception) {}
+    }
+
+    /** Едно писукане — за снежна точка. */
+    private fun softBeep() {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45)
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
+            main.postDelayed({ tg.release() }, 500)
         } catch (_: Exception) {}
     }
 

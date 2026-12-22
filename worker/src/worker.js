@@ -4,7 +4,13 @@
 // точната точка или само района (~300 м), и може да прикачи гласово съобщение до 20 сек.
 
 const RADIUS_KM = 7;
-const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои
+const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
+const REACH_MS = 60 * 60 * 1000;          // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
+const SNOW_KM = 3;                        // снежна точка се показва на тези в 3 км
+const SNOW_TTL_MS = 3 * 3600 * 1000;      // изтича след 3 ч; „Още е там" я удължава
+const SNOW_COOLDOWN_MS = 60 * 1000;
+const SNOW_GONE_VOTES = 2;                // толкова различни „Чисто е" я махат
+const SNOW_MERGE_KM = 0.1;                // втора точка на под 100 м потвърждава първата
 const ALARM_TTL_MS = 30 * 60 * 1000;      // тревога изтича сама след 30 мин
 const SOS_COOLDOWN_MS = 3 * 60 * 1000;    // нова тревога най-много веднъж на 3 мин — злото може да се върне
 const FALSE_VOTES = 3;                    // толкова различни „Фалшива тревога" спират устройството
@@ -20,7 +26,7 @@ const APK_URL = 'https://github.com/emillion-lab/mvr-worker/releases/download/so
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === '/health') return json({ ok: true, v: 3 });
+    if (url.pathname === '/health') return json({ ok: true, v: 4 });
     if (url.pathname === '/' && req.method === 'GET') return html(home(pageLang(req, url)));
     if (url.pathname === '/SOS.apk') return apk(pageLang(req, url));
     return env.HUB.get(env.HUB.idFromName('sofia')).fetch(req);
@@ -144,7 +150,7 @@ export class Hub {
     const pair = new WebSocketPair();
     const ws = pair[1];
     this.state.acceptWebSocket(ws);
-    ws.serializeAttachment({ sess: token, dev: device, n: d.n, lat: null, lon: null, ts: 0, known: [], receive: true, lang: lng(url.searchParams.get('lang')) });
+    ws.serializeAttachment({ sess: token, dev: device, n: d.n, lat: null, lon: null, ts: 0, known: [], snow: [], v: Number(url.searchParams.get('v')) || 1, receive: true, lang: lng(url.searchParams.get('lang')) });
     ws.send(JSON.stringify({ t: 'hello', n: d.n }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -178,6 +184,10 @@ export class Hub {
         for (const al of await this.activeAlarms()) {
           if (al.dev !== a.dev && !a.known.includes(al.id) && km(a, al) <= RADIUS_KM) this.sendAlert(ws, al);
         }
+        if (a.v >= 2) for (const s of await this.snowPoints()) {
+          const at = ws.deserializeAttachment();
+          if (s.dev !== a.dev && !(at.snow || []).includes(s.id) && km(a, s) <= SNOW_KM) this.sendSnow(ws, s);
+        }
       }
       return;
     }
@@ -201,6 +211,7 @@ export class Hub {
       };
       al.lat = a.lat; al.lon = a.lon; al.upd = now;
       al.exact = !!m.exact;
+      if (m.kind === 'attack') al.kind = 'attack';
       await this.db.put('alarm:' + a.dev, al);
       if (!existing) {
         await this.db.put('cool:' + a.dev, now);
@@ -208,7 +219,54 @@ export class Hub {
         await this.db.put('dev:' + a.dev, d);
       }
       const reached = this.broadcast(al);
-      return send(ws, { t: 'sent', id: al.id, reached, exact: al.exact });
+      return send(ws, { t: 'sent', id: al.id, reached, exact: al.exact, kind: al.kind || 'help' });
+    }
+
+    // „Нападнаха ме", натиснато след като тревогата вече е тръгнала
+    if (m.t === 'kind' && m.kind === 'attack') {
+      const al = await this.db.get('alarm:' + a.dev);
+      if (!al) return;
+      al.kind = 'attack';
+      await this.db.put('alarm:' + a.dev, al);
+      this.broadcast(al);
+      return send(ws, { t: 'kindSet', kind: al.kind });
+    }
+
+    // ---------- снежни точки: място на пътя, не човек в беда ----------
+    if (m.t === 'snow') {
+      if (!valid(m.lat, m.lon)) return send(ws, { t: 'error', msg: T(a.lang, 'Няма GPS позиция — изчакай секунда', 'No GPS position — wait a second') });
+      const d = await this.db.get('dev:' + a.dev);
+      if (!d || d.blocked) return send(ws, { t: 'error', msg: T(a.lang, 'Устройството е спряно', 'This device is blocked') });
+      if (d.mutedUntil > now) return send(ws, { t: 'muted', until: d.mutedUntil });
+      if (now - ((await this.db.get('scool:' + a.dev)) || 0) < SNOW_COOLDOWN_MS)
+        return send(ws, { t: 'error', msg: T(a.lang, 'Нова снежна точка може след минута', 'A new snow point is possible in a minute') });
+      await this.db.put('scool:' + a.dev, now);
+      const here = { lat: +m.lat, lon: +m.lon };
+      const near = (await this.snowPoints()).find((s) => km(s, here) <= SNOW_MERGE_KM);
+      const s = near || { id: crypto.randomUUID().slice(0, 8), dev: a.dev, ...here, ts: now, yes: [], gone: [] };
+      if (near && near.dev !== a.dev && !s.yes.includes(a.n)) s.yes.push(a.n);
+      s.gone = []; s.upd = now;
+      await this.db.put('snow:' + s.id, s);
+      let reached = 0;
+      for (const w of this.state.getWebSockets()) {
+        const at = w.deserializeAttachment();
+        if (!at || at.dev === a.dev || at.dev === s.dev || !(at.v >= 2) || !at.receive || !valid(at.lat, at.lon) || now - at.ts > REACH_MS || km(at, s) > SNOW_KM) continue;
+        this.sendSnow(w, s);
+        if (now - at.ts <= STALE_MS) reached++;
+      }
+      return send(ws, { t: 'snowSaved', id: s.id, reached, merged: !!near });
+    }
+
+    if (m.t === 'snowVote' && m.id && (a.snow || []).includes(m.id)) {
+      const s = await this.db.get('snow:' + m.id);
+      if (!s || s.dev === a.dev) return;
+      if (m.there) {
+        if (!s.yes.includes(a.n)) s.yes.push(a.n);
+        s.gone = []; s.upd = now;
+      } else if (!s.gone.includes(a.n)) s.gone.push(a.n);
+      if (s.gone.length >= SNOW_GONE_VOTES) await this.endSnow(s.id);
+      else await this.db.put('snow:' + s.id, s);
+      return;
     }
 
     if (m.t === 'exact') {
@@ -278,6 +336,32 @@ export class Hub {
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code); } catch {} }
   async webSocketError() {}
 
+  // ---------- снежни точки ----------
+  async snowPoints() {
+    const out = [];
+    const now = Date.now();
+    for (const s of (await this.db.list({ prefix: 'snow:' })).values()) {
+      if (now - s.upd > SNOW_TTL_MS) { await this.endSnow(s.id); continue; }
+      out.push(s);
+    }
+    return out;
+  }
+
+  async endSnow(id) {
+    await this.db.delete('snow:' + id);
+    for (const w of this.state.getWebSockets()) if (((w.deserializeAttachment() || {}).snow || []).includes(id)) send(w, { t: 'snowGone', id });
+  }
+
+  // без номер на подателя — точката е за мястото, не за човека
+  sendSnow(w, s) {
+    const a = w.deserializeAttachment();
+    send(w, { t: 'snow', id: s.id, lat: s.lat, lon: s.lon, ts: s.upd, yes: s.yes.length });
+    if (!(a.snow || []).includes(s.id)) {
+      a.snow = [...(a.snow || []), s.id].slice(-30);
+      w.serializeAttachment(a);
+    }
+  }
+
   // ---------- тревоги ----------
   async byId(id) {
     for (const al of await this.activeAlarms()) if (al.id === id) return al;
@@ -303,7 +387,7 @@ export class Hub {
     const now = Date.now();
     await this.db.put('log:' + String(al.ts).padStart(13, '0') + ':' + al.id, {
       ts: al.ts, end: now, n: al.n, exact: !!al.exact, audio: !!al.audio,
-      helpers: al.acks.length, falses: al.falses.length, reason,
+      helpers: al.acks.length, falses: al.falses.length, reason, kind: al.kind || 'help',
     });
     const old = await this.db.list({ prefix: 'log:', end: 'log:' + String(now - LOG_KEEP_MS).padStart(13, '0'), limit: 200 });
     if (old.size) await this.db.delete([...old.keys()]);
@@ -327,10 +411,10 @@ export class Hub {
     const now = Date.now();
     for (const w of this.state.getWebSockets()) {
       const a = w.deserializeAttachment();
-      if (!a || a.dev === al.dev || !a.receive || !valid(a.lat, a.lon) || now - a.ts > STALE_MS) continue;
+      if (!a || a.dev === al.dev || !a.receive || !valid(a.lat, a.lon) || now - a.ts > REACH_MS) continue;
       if (km(a, al) > RADIUS_KM) continue;
       this.sendAlert(w, al);
-      n++;
+      if (now - a.ts <= STALE_MS) n++; // само сигурните — да не се дава фалшива надежда
     }
     return n;
   }
@@ -340,7 +424,7 @@ export class Hub {
     const p = pub(al);
     send(w, {
       t: 'alert', id: al.id, n: al.n, lat: p.lat, lon: p.lon, exact: !!al.exact, ts: al.ts,
-      km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio,
+      km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio, kind: al.kind || 'help',
     });
     if (!a.known.includes(al.id)) {
       a.known = [...a.known, al.id].slice(-20);

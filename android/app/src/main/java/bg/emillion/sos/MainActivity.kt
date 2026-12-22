@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         val n = Prefs.n(this)
         text(if (n > 0) tr("SOS · Помощ $n", "SOS · Help $n") else tr("SOS — помощ наоколо", "SOS — help nearby"), 26f, bold = true, color = RED)
-        text(tr("Задръж червения бутон 2 сек → тревогата тръгва веднага до хората наоколо (7 км) и започва запис на глас до 20 сек.", "Hold the red button for 2 sec → the alarm goes out at once to people nearby (7 km) and a voice recording of up to 20 sec starts."), 15f)
+        text(tr("Докосни червения бутон веднъж → избираш „Нападнаха ме“ или „Снежна точка“. Ако не избереш нищо, SOS тръгва сам след 5 сек.\n\nЗадържане 2 сек → SOS веднага.\n\nSOS стига до хората наоколо (7 км) и записва глас до 20 сек. Снежната точка показва точното място на пътя на хората до 3 км, без номера ти.", "Tap the red button once → choose “I was attacked” or “Snow point”. If you choose nothing, SOS goes out by itself after 5 sec.\n\nHold 2 sec → SOS at once.\n\nSOS reaches people nearby (7 km) and records up to 20 sec of voice. A snow point shows the exact spot on the road to people within 3 km, without your number."), 15f)
         space()
 
         // ---------- настройки на тревогата ----------
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
         }
         space()
-        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин). При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min). In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
+        text(tr("Без регистрация. Не се пазят име, телефон или история на движението. Гласът и позицията се трият с тревогата (до 30 мин), снежните точки — 3 часа след последното потвърждение. При непосредствена опасност звънни на 112 — приложението не е спешна служба и не гарантира, че някой ще дойде.", "No sign-up. No name, phone number or movement history is stored. Voice and position are deleted with the alarm (within 30 min), snow points 3 hours after the last confirmation. In immediate danger call 112 — this app is not an emergency service and does not guarantee that anyone will come."), 13f, color = Color.GRAY)
     }
 
     // ---------- малки помощници за UI ----------
