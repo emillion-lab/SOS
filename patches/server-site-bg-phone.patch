@@ -1,0 +1,296 @@
+diff --git a/site/index.html b/site/index.html
+index 0178179..d4b2149 100644
+--- a/site/index.html
++++ b/site/index.html
+@@ -17,37 +17,50 @@ body{margin:0;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
+ header{background:#E5121F;color:#fff;padding:14px 0 36px}
+ .lang{display:block;margin-left:auto;background:none;border:0;color:#fff;font:inherit;font-size:15px;padding:12px 0;text-decoration:underline;cursor:pointer}
+ .mark{display:block;width:min(78vw,340px);margin:10px 0 22px -4px}
+-h1{font-size:clamp(30px,8.4vw,44px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px;font-weight:800;text-wrap:balance}
++h1{font-size:clamp(27px,7.6vw,40px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px;font-weight:800;text-wrap:balance}
+ header p{margin:0 0 24px;font-size:18px}
+ .dl{display:block;text-align:center;background:#FFD400;color:#16181b;text-decoration:none;font-weight:800;font-size:20px;padding:17px;border-radius:14px}
+ .dl:active{background:#e6bf00}
+ .small{font-size:14px;margin:12px 0 0!important}
+ h2{font-size:22px;margin:36px 0 8px;letter-spacing:-.01em}
+-dl{margin:0}dt{font-weight:750;margin-top:18px}dd{margin:2px 0 0;color:#454b52}
++dl{margin:0}ol{margin:0;padding-left:24px;color:#454b52}li{margin:8px 0}li::marker{font-weight:800;color:#E5121F}dt{font-weight:750;margin-top:18px}dd{margin:2px 0 0;color:#454b52}
+ .call{margin:36px 0;padding:18px;border:2px solid #E5121F;border-radius:14px}
+ .call a{color:#C40D19;font-weight:800;font-size:20px}
+ a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3px}
+ [lang=en] .bg,[lang=bg] .en{display:none}
+-@media (prefers-color-scheme:dark){body{background:#121315;color:#eef0f2}dd{color:#b4bac1}.call a{color:#ff6b74}}
++@media (prefers-color-scheme:dark){body{background:#121315;color:#eef0f2}dd,ol{color:#b4bac1}.call a{color:#ff6b74}}
+ </style>
+ </head>
+ <body>
+ <header><div class="in">
+ <button class="lang" id="l"><span class="bg">English</span><span class="en">Български</span></button>
+ <svg class="mark" viewBox="22 40 64 28" role="img" aria-label="SOS"><g transform="translate(54 54) scale(0.9) translate(-54 -54)"><path d="M33.90,47.30A5.3,5.3 0 0 0 28.60,42.00A5.3,5.3 0 0 0 23.30,47.30V48.70A5.3,5.3 0 0 0 28.60,54.00A5.3,5.3 0 0 1 33.90,59.30V60.70A5.3,5.3 0 0 1 28.60,66.00A5.3,5.3 0 0 1 23.30,60.70" fill="none" stroke="#fff" stroke-width="6.6" stroke-linecap="butt"/><path d="M84.70,47.30A5.3,5.3 0 0 0 79.40,42.00A5.3,5.3 0 0 0 74.10,47.30V48.70A5.3,5.3 0 0 0 79.40,54.00A5.3,5.3 0 0 1 84.70,59.30V60.70A5.3,5.3 0 0 1 79.40,66.00A5.3,5.3 0 0 1 74.10,60.70" fill="none" stroke="#fff" stroke-width="6.6" stroke-linecap="butt"/><circle cx="54" cy="54" r="14.6" fill="#FFD400"/></g></svg>
+-<h1><span class="bg">Едно докосване. Хората наоколо знаят.</span><span class="en">One tap. People nearby know.</span></h1>
+-<p><span class="bg">Паник бутон за телефона. Без регистрация, без име и без номер.</span><span class="en">A panic button for your phone. No sign-up, no name, no number.</span></p>
++<h1><span class="bg">Едно докосване.<br>Хората наоколо знаят.</span><span class="en">One tap.<br>People nearby know.</span></h1>
++<p><span class="bg">Паник бутон за телефона. Без регистрация.</span><span class="en">A panic button for your phone. No sign-up.</span></p>
+ <a class="dl" href="SOS.apk"><span class="bg">Свали за Android</span><span class="en">Download for Android</span></a>
+-<p class="small"><span class="bg">Телефонът ще поиска да разрешиш инсталиране от браузъра.</span><span class="en">Your phone will ask you to allow installing from the browser.</span></p>
+ </div></header>
+ <main class="in">
++<h2><span class="bg">Как се включва</span><span class="en">How to turn it on</span></h2>
++<ol class="bg">
++<li>Отвори сваления файл и разреши инсталиране от браузъра.</li>
++<li>Отвори SOS и разреши локация, микрофон и известия.</li>
++<li>Разреши „Бутон над приложенията“. Ако телефонът откаже (Android 15 и по-нов): Настройки → Приложения → SOS → ⋮ → „Разрешаване на ограничените настройки“, после опитай пак.</li>
++<li>Разреши „Без спиране от батерията“ и натисни „Включи“.</li>
++</ol>
++<ol class="en">
++<li>Open the downloaded file and allow installing from the browser.</li>
++<li>Open SOS and allow location, microphone and notifications.</li>
++<li>Allow “Button over other apps”. If the phone refuses (Android 15 and later): Settings → Apps → SOS → ⋮ → “Allow restricted settings”, then try again.</li>
++<li>Allow “Not stopped by battery saver” and press “Turn on”.</li>
++</ol>
+ <h2><span class="bg">Какво прави бутонът</span><span class="en">What the button does</span></h2>
+ <dl class="bg">
+ <dt>Нападнаха ме</dt><dd>Тревогата тръгва веднага до хората с приложението в радиус 7 км. Записва глас до 20 секунди.</dd>
+ <dt>Замерят коли</dt><dd>Предупреждава хората до 3 км да заобиколят мястото. Не се вижда кой го е пуснал.</dd>
+ <dt>Не избра нищо?</dt><dd>SOS тръгва сам след 5 секунди. Със задържане 2 секунди тръгва веднага.</dd>
+ <dt>Къде си</dt><dd>По подразбиране виждат само района, около 300 метра. Точното място показваш ти.</dd>
+-<dt>Твоята кола</dt><dd>По желание избираш марка, модел и година и приложението рисува колата ти, за да те познаят. Номер не се праща.</dd>
++<dt>Твоята кола</dt><dd>По желание избираш марка, модел и година и приложението рисува колата ти, за да те познаят. Регистрационен номер не се праща.</dd>
++<dt>Твоят телефон</dt><dd>По желание добавяш номер, за да могат да ти се обадят направо. Дава се само на този, който натисне „Обади му се“, и се трие с тревогата.</dd>
+ </dl>
+ <dl class="en">
+ <dt>I was attacked</dt><dd>The alarm goes at once to people with the app within 7 km. It records up to 20 seconds of voice.</dd>
+@@ -55,6 +68,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3p
+ <dt>Chose nothing?</dt><dd>SOS goes out by itself after 5 seconds. Hold for 2 seconds to send it at once.</dd>
+ <dt>Where you are</dt><dd>By default others see only the area, about 300 metres. You decide when to show the exact spot.</dd>
+ <dt>Your car</dt><dd>If you like, choose make, model and year and the app draws your car so people can spot you. No plate number is sent.</dd>
++<dt>Your phone</dt><dd>If you like, add a number so people can call you directly. Only someone who presses “Call them” gets it, and it is deleted with the alarm.</dd>
+ </dl>
+ <div class="call"><a href="tel:112"><span class="bg">При опасност звънни на 112</span><span class="en">In danger, call 112</span></a><br>
+ <span class="bg">SOS не е спешна служба и не гарантира, че някой ще дойде.</span><span class="en">SOS is not an emergency service and does not guarantee that anyone will come.</span></div>
+@@ -62,8 +76,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #1E88E5;outline-offset:3p
+ <script>
+ var h=document.documentElement;
+ function set(x){h.lang=x;document.title=x==='en'?'SOS — help nearby':'SOS — помощ наоколо'}
+-set((navigator.language||'bg').toLowerCase().indexOf('bg')===0?'bg':'en');
+-document.getElementById('l').onclick=function(){set(h.lang==='bg'?'en':'bg')};
++var x='bg';
++try{x=localStorage.getItem('sosLang')||x}catch(e){}
++if(/[?&]lang=en/.test(location.search))x='en';
++set(x==='en'?'en':'bg');
++document.getElementById('l').onclick=function(){set(h.lang==='bg'?'en':'bg');try{localStorage.setItem('sosLang',h.lang)}catch(e){}};
+ </script>
+ </body>
+ </html>
+diff --git a/worker/.gitignore b/worker/.gitignore
+new file mode 100644
+index 0000000..b75a0fa
+--- /dev/null
++++ b/worker/.gitignore
+@@ -0,0 +1 @@
++.wrangler/
+diff --git a/worker/src/worker.js b/worker/src/worker.js
+index 08eec20..ea2148e 100644
+--- a/worker/src/worker.js
++++ b/worker/src/worker.js
+@@ -4,8 +4,8 @@
+ // точната точка или само района (~300 м), и може да прикачи гласово съобщение до 20 сек.
+ 
+ const RADIUS_KM = 7;
+-const STALE_MS = 10 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
+-const REACH_MS = 60 * 60 * 1000;          // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
++const STALE_MS = 12 * 60 * 1000;          // позиция по-стара от това не се брои в „стигна до N"
++const REACH_MS = 6 * 3600 * 1000;         // ... но тревогата пак се праща: спящ телефон не се обажда, а връзката му е жива
+ const SNOW_KM = 3;                        // „Замерят коли" (ледени топки и др.) се показва на тези в 3 км
+ const SNOW_TTL_MS = 2 * 3600 * 1000;      // изтича след 2 ч; „Още замерят" го удължава
+ const SNOW_COOLDOWN_MS = 60 * 1000;
+@@ -27,9 +27,9 @@ const APK_URL = 'https://github.com/emillion-lab/mvr-worker/releases/download/so
+ export default {
+   async fetch(req, env) {
+     const url = new URL(req.url);
+-    if (url.pathname === '/health') return json({ ok: true, v: 5 });
++    if (url.pathname === '/health') return json({ ok: true, v: 6 });
+     if (url.pathname === '/' && req.method === 'GET') return Response.redirect(SITE, 302);
+-    if (url.pathname === '/SOS.apk') return apk(pageLang(req, url));
++    if (url.pathname === '/SOS.apk') return apk(pageLang(url));
+     return env.HUB.get(env.HUB.idFromName('sofia')).fetch(req);
+   },
+ };
+@@ -39,6 +39,8 @@ export class Hub {
+     this.state = state;
+     this.env = env;
+     this.db = state.storage;
++    // „ping" → „pong" без да се буди обектът: телефонът така разбира, че връзката е мъртва
++    if (state.setWebSocketAutoResponse) state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+   }
+ 
+   // Собствен админ ключ на SOS (Worker secret SOS_ADMIN_TOKEN), отделен от fish.taxi.
+@@ -148,11 +150,22 @@ export class Hub {
+     if (!d || d.blocked) return json({ error: 'невалидна сесия' }, 401);
+     d.last = Date.now();
+     await this.db.put('dev:' + device, d);
++    // телефонът се свързва наново → старата му връзка е мъртва; иначе един човек се брои за двама
++    for (const w of this.state.getWebSockets()) {
++      const o = w.deserializeAttachment() || {};
++      if (o.dev === device && o.v >= 3) try { w.close(4000, 'replaced'); } catch {}
++    }
+     const pair = new WebSocketPair();
+     const ws = pair[1];
+     this.state.acceptWebSocket(ws);
+     ws.serializeAttachment({ sess: token, dev: device, n: d.n, lat: null, lon: null, ts: 0, known: [], snow: [], v: Number(url.searchParams.get('v')) || 1, receive: true, lang: lng(url.searchParams.get('lang')) });
+-    ws.send(JSON.stringify({ t: 'hello', n: d.n }));
++    // какво още е живо: телефон, изпуснал „край" докато е бил без връзка, си чисти картите
++    const alarms = await this.activeAlarms();
++    const mine = alarms.find((x) => x.dev === device);
++    ws.send(JSON.stringify({
++      t: 'hello', n: d.n, mine: mine ? mine.id : '', kind: mine ? mine.kind || 'help' : '', exact: !!(mine && mine.exact), helpers: mine ? mine.acks.length : 0,
++      alarms: alarms.map((x) => x.id), spots: (await this.snowPoints()).map((x) => x.id),
++    }));
+     return new Response(null, { status: 101, webSocket: pair[0] });
+   }
+ 
+@@ -165,6 +178,7 @@ export class Hub {
+ 
+     if (m.t === 'prefs') {
+       a.receive = m.receive !== false;
++      if (m.lang) a.lang = lng(m.lang);
+       ws.serializeAttachment(a);
+       return;
+     }
+@@ -203,7 +217,7 @@ export class Hub {
+       if (!existing && now - last < SOS_COOLDOWN_MS)
+       {
+         const mins = Math.ceil((SOS_COOLDOWN_MS - (now - last)) / 60000);
+-        return send(ws, { t: 'error', msg: T(a.lang, 'Нова тревога може след ' + mins + ' мин', 'A new alarm is possible in ' + mins + ' min') });
++        return send(ws, { t: 'error', msg: T(a.lang, 'Нова тревога може след ' + mins + ' мин. При опасност звънни на 112.', 'A new alarm is possible in ' + mins + ' min. In danger call 112.') });
+       }
+       a.lat = +m.lat; a.lon = +m.lon; a.ts = now;
+       ws.serializeAttachment(a);
+@@ -215,6 +229,7 @@ export class Hub {
+       if (m.kind === 'attack') al.kind = 'attack';
+       const car = cleanCar(m.car);
+       if (car) al.car = car;
++      if (/^\+?[0-9]{6,15}$/.test(m.phone || '')) al.phone = m.phone;
+       await this.db.put('alarm:' + a.dev, al);
+       if (!existing) {
+         await this.db.put('cool:' + a.dev, now);
+@@ -225,6 +240,15 @@ export class Hub {
+       return send(ws, { t: 'sent', id: al.id, reached, exact: al.exact, kind: al.kind || 'help' });
+     }
+ 
++    // Телефонът не се праща с тревогата, а само на този, който натисне „Обади се" — и подателят вижда кой е.
++    if (m.t === 'getphone' && m.id) {
++      const al = await this.byId(m.id);
++      if (!al || !al.phone || al.dev === a.dev || !a.known.includes(al.id))
++        return send(ws, { t: 'error', msg: T(a.lang, 'Телефонът вече не е наличен', 'The phone number is no longer available') });
++      this.toDevice(al.dev, { t: 'phoneTaken', n: a.n });
++      return send(ws, { t: 'phone', id: al.id, phone: al.phone });
++    }
++
+     // „Нападнаха ме", натиснато след като тревогата вече е тръгнала
+     if (m.t === 'kind' && m.kind === 'attack') {
+       const al = await this.db.get('alarm:' + a.dev);
+@@ -250,14 +274,14 @@ export class Hub {
+       if (near && near.dev !== a.dev && !s.yes.includes(a.n)) s.yes.push(a.n);
+       s.gone = []; s.upd = now;
+       await this.db.put('snow:' + s.id, s);
+-      let reached = 0;
++      const reached = new Set();
+       for (const w of this.state.getWebSockets()) {
+         const at = w.deserializeAttachment();
+         if (!at || at.dev === a.dev || at.dev === s.dev || !(at.v >= 2) || !at.receive || !valid(at.lat, at.lon) || now - at.ts > REACH_MS || km(at, s) > SNOW_KM) continue;
+         this.sendSnow(w, s);
+-        if (now - at.ts <= STALE_MS) reached++;
++        if (now - at.ts <= STALE_MS) reached.add(at.dev);
+       }
+-      return send(ws, { t: 'snowSaved', id: s.id, reached, merged: !!near });
++      return send(ws, { t: 'snowSaved', id: s.id, reached: reached.size, merged: !!near });
+     }
+ 
+     if (m.t === 'snowVote' && m.id && (a.snow || []).includes(m.id)) {
+@@ -410,16 +434,16 @@ export class Hub {
+ 
+   // праща тревогата на всички на линия в радиуса; връща колко са
+   broadcast(al) {
+-    let n = 0;
++    const seen = new Set();
+     const now = Date.now();
+     for (const w of this.state.getWebSockets()) {
+       const a = w.deserializeAttachment();
+       if (!a || a.dev === al.dev || !a.receive || !valid(a.lat, a.lon) || now - a.ts > REACH_MS) continue;
+       if (km(a, al) > RADIUS_KM) continue;
+       this.sendAlert(w, al);
+-      if (now - a.ts <= STALE_MS) n++; // само сигурните — да не се дава фалшива надежда
++      if (now - a.ts <= STALE_MS) seen.add(a.dev); // само сигурните — да не се дава фалшива надежда
+     }
+-    return n;
++    return seen.size;
+   }
+ 
+   sendAlert(w, al) {
+@@ -429,6 +453,7 @@ export class Hub {
+       t: 'alert', id: al.id, n: al.n, lat: p.lat, lon: p.lon, exact: !!al.exact, ts: al.ts,
+       km: Math.round(km(a, p) * 10) / 10, helpers: al.acks.length, audio: !!al.audio, kind: al.kind || 'help',
+       ...(al.car ? { car: al.car } : {}),
++      ...(al.phone ? { phone: true } : {}),
+     });
+     if (!a.known.includes(al.id)) {
+       a.known = [...a.known, al.id].slice(-20);
+@@ -471,13 +496,8 @@ function pubKey(al) { const p = pub(al); return p.lat + ',' + p.lon + ',' + !!al
+ // Приложението праща lang ('bg' или 'en') при /register и в адреса на /ws. Без него — български.
+ function lng(x) { return x === 'en' ? 'en' : 'bg'; }
+ function T(lang, bg, en) { return lang === 'en' ? en : bg; }
+-// Страницата: ?lang= печели, иначе езикът на браузъра; не-български браузър получава английски.
+-function pageLang(req, url) {
+-  const q = url.searchParams.get('lang');
+-  if (q === 'bg' || q === 'en') return q;
+-  const al = (req.headers.get('accept-language') || '').toLowerCase();
+-  return !al || al.startsWith('bg') ? 'bg' : 'en';
+-}
++// Български, освен ако изрично е поискан английски.
++function pageLang(url) { return lng(url.searchParams.get('lang')); }
+ 
+ // Колата е само код от списъка в приложението, година и цвят — никакъв свободен текст към чужди екрани.
+ function cleanCar(c) {
+diff --git a/worker/test/hub.test.mjs b/worker/test/hub.test.mjs
+index 2f14d47..754f845 100644
+--- a/worker/test/hub.test.mjs
++++ b/worker/test/hub.test.mjs
+@@ -130,20 +130,33 @@ check(F.last('alert').kind === 'help', 'обикновена тревога е k
+ await msg(E, { t: 'kind', kind: 'attack' });
+ check(F.last('alert').kind === 'attack' && E.last('kindSet'), '„Нападнаха ме" се добавя към пусната тревога');
+ await msg(E, { t: 'cancel' });
+-await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
++await msg(F, { t: 'sos', lat: 43.205, lon: 27.9, exact: true, kind: 'attack', phone: '+359888123456', car: { id: 'kia-ceed', year: 2019, color: 'taxi', x: 'боклук' } });
+ assert.deepEqual(E.last('alert').car, { id: 'kia-ceed', year: 2019, color: 'taxi' }); check(true, 'колата тръгва с тревогата, без излишни полета');
++const fa = E.last('alert');
++check(fa.phone === true && !JSON.stringify(E.inbox).includes('359888'), 'тревогата казва само, че има телефон, но не го праща');
++await msg(B, { t: 'getphone', id: fa.id });
++check(!B.last('phone'), 'който не е получил тревогата, не може да вземе телефона');
++await msg(E, { t: 'getphone', id: fa.id });
++check(E.last('phone').phone === '+359888123456' && F.last('phoneTaken').n === E.n, '„Обади се" дава телефона и подателят вижда кой го е взел');
+ check(E.last('alert').kind === 'attack' && F.last('sent').kind === 'attack', '„Нападнаха ме" направо');
+ await msg(F, { t: 'cancel' });
+ 
+-check(!JSON.stringify([...hub.db.m]).includes('kia-ceed'), 'колата се трие с тревогата и не влиза в дневника');
++check(!JSON.stringify([...hub.db.m]).includes('kia-ceed') && !JSON.stringify([...hub.db.m]).includes('359888'), 'колата и телефонът се трият с тревогата и не влизат в дневника');
+ // спящ телефон: последна позиция преди 30 мин
+ G.att.ts = Date.now() - 30 * 60000; const g0 = G.inbox.length;
+ await hub.db.delete('cool:abcd0001');
+-await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
+-check(!F.last('alert').car, 'свободен текст вместо кола се отказва');
++await msg(E, { t: 'sos', lat: 43.2, lon: 27.9, phone: 'tel:<b>', car: { id: '<b>текст</b>', year: 2019, color: 'taxi' } });
++check(!F.last('alert').car && !F.last('alert').phone, 'свободен текст вместо кола или телефон се отказва');
+ check(G.inbox.length > g0 && E.last('sent').reached === 2, 'спящ телефон получава, но не се брои в „стигна до"');
+ await msg(E, { t: 'cancel' });
+ 
++// мъртва и нова връзка на един телефон са един човек
++sockets.push(new WS({ ...F.att }));
++await hub.db.delete('cool:abcd0001');
++await msg(E, { t: 'sos', lat: 43.2, lon: 27.9 });
++check(E.last('sent').reached === 2, 'две връзки на един телефон се броят веднъж');
++await msg(E, { t: 'cancel' }); sockets.pop();
++
+ // снежни точки
+ await msg(E, { t: 'snow', lat: 43.2, lon: 27.9 });
+ const sn = F.last('snow');
